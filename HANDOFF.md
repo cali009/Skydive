@@ -1,13 +1,18 @@
 # HANDOFF — openSkydive Windows safety work
 
-## Status: Tasks 1, 2, 2b and 3 done and pushed; STOPPING FOR REVIEW after Task 3. Tasks 4–6 not started.
+## Status: Tasks 1, 2, 2b and 3 done and pushed; approved Option A (the full
+Windows checks) done and pushed at `6b707c40`. STOPPING FOR REVIEW. Task 4 not
+started; F-01/F-02/F-04 fixes not started.
 
 The user supplied the full task definitions in chat (there is no issue or file for
 them). Work proceeds in order with a review stop after each: 2b → 3 → 4 → 5 → 6.
 Tasks 3–6 assume the new defaults; do not weaken `gate.py`, `arbiter.py`,
 `hands_off.py`, `scope.py`; follow `AGENTS.md`; update this file after each task
 and say what was not run. **The CI workflow `.github/workflows/windows-safety.yml`
-can stay, but no workflow may be changed again without asking.**
+can stay, but no workflow may be changed again without asking** — the user
+approved one exception, Option A: only that file was changed (commit `6b707c40`),
+with `contents: read`, no secrets, SHA-pinned actions and no skipped tests or
+ignored failures.
 
 ## Current state
 
@@ -17,7 +22,9 @@ can stay, but no workflow may be changed again without asking.**
 - **Branch:** `arena/9a025b34-skydive` (session-pinned; `arena/windows-safety`
   cannot be created). Reset to `ca339334` so the work is based on exactly the
   requested commit.
-- **Working tree:** clean; all work pushed to `origin/arena/9a025b34-skydive`.
+- **Working tree:** clean; all work pushed to `origin/arena/9a025b34-skydive`
+  (latest code/CI commit `6b707c40`; run URL
+  https://github.com/cali009/Skydive/actions/runs/53105704886).
 - **Test environments (gitignored):** `node_modules/`, `dist/`, `bridge/.venv/`
   (Python **3.11**, computer-use driver staged and patched). `scripts/test-env.sh`
   cannot fetch Python 3.12 here (`invalid peer certificate: UnknownIssuer`).
@@ -68,19 +75,21 @@ First run `53092099633` found one stale test
 `InForce::hides_history` with `keep_history: false`); fixed with an explicit
 history-keeping baseline.
 
-### Task 2's other Windows checks — UNRUN (listed, as requested)
+### Task 2's other Windows checks — listed as UNRUN then, run later in Option A
 
-| Check | Where it lives | Status |
+| Check | Where it lives | Status at Task 2 → now |
 |---|---|---|
-| TypeScript on Windows (`npx tsc --noEmit`) | `tests.yml` `overlay-windows` | **unrun** on Windows; passed on Linux here |
-| Overlay on Windows (`npx vitest run`) | `tests.yml` `overlay-windows` | **unrun** on Windows; passed on Linux here |
-| Bridge on Windows (Python 3.12 pytest list + `build-screen-stream-win.ps1`) | `tests.yml` `bridge-windows` | **unrun** |
-| Driver on Windows (patched driver, `build_windows()`, `IntentTests.csproj`, directed-input tests) | `tests.yml` `driver-patches` windows leg | **unrun** |
+| TypeScript on Windows (`npx tsc --noEmit`) | `tests.yml` `overlay-windows` | unrun on Windows; passed on Linux → **passed** in `overlay-windows` |
+| Overlay on Windows (`npx vitest run`) | `tests.yml` `overlay-windows` | unrun on Windows; passed on Linux → **passed** in `overlay-windows` |
+| Bridge on Windows (Python 3.12 pytest list + `build-screen-stream-win.ps1`) | `tests.yml` `bridge-windows` | unrun → **passed** in `bridge-windows` |
+| Driver on Windows (patched driver, `build_windows()`, `IntentTests.csproj`, directed-input tests) | `tests.yml` `driver-patches` windows leg | unrun → **passed** in `driver-patches-windows` |
 
-They are unrun because they live in `tests.yml`, which only triggers on
+At Task 2 they were unrun because they live in `tests.yml`, which only triggers on
 `pull_request`, `push` to `main`, or `workflow_dispatch` — none available here
-(see the two GitHub limits above) — and no workflow changes are allowed without
-asking. `scripts/test.sh`'s Windows suites were not run either.
+(see the two GitHub limits above) — and no workflow changes were allowed without
+asking. The user later approved Option A to copy those exact commands into
+`.github/workflows/windows-safety.yml`; see the section below for the results.
+`scripts/test.sh`'s Windows suites as a whole were still not run.
 
 ## Task 2b — finish the new defaults: DONE
 
@@ -237,7 +246,8 @@ version-gated migration via `lastVersion` that resets the five safety keys, keep
 a marker and shows a notice; alternatives (prompt, document-only, unconditional rewrite) and their
 trade-offs are in `SECURITY_AUDIT.md` F-01. **No migration was implemented** (report only).
 
-**Pre-merge proposal (not executed, no workflow change):** `.github/workflows/tests.yml` jobs
+**Pre-merge proposal — SUPERSEDED by the approved Option A (executed at `6b707c40`;
+see the section below). Original proposal, as written at Task 3:** `.github/workflows/tests.yml` jobs
 `overlay-windows` (TS/overlay), `bridge-windows`, `driver-patches` Windows leg, and a **full Python 3.12
 pytest run** are still unrun. Preferred route: **with your approval**, add jobs to the branch-push
 `.github/workflows/windows-safety.yml` that copy those exact commands plus a full 3.12 pytest job.
@@ -253,6 +263,95 @@ No code/config/workflow changes, no live tests, model calls, real input, network
 analysis; no local `cargo test`/`clippy`; no Windows `tests.yml` jobs; no Python 3.12 pytest run. The
 external pinned driver's own log (F-02) was read from `docs/privacy.md` and
 `scripts/computer-use.ref`, not from an in-tree source file.
+
+## Approved Option A — full Windows checks + full Python 3.12 pytest: DONE, STOPPING FOR REVIEW
+
+**Run URL: https://github.com/cali009/Skydive/actions/runs/53105704886**
+(commit `6b707c40`, attempt 1; attempt 2 is `gh run rerun --failed` on the same
+URL). Only `.github/workflows/windows-safety.yml` was changed (213+/2-), with the
+exact `tests.yml` Windows commands plus a full Python 3.12 pytest run. Validated
+locally with PyYAML and `git diff --check`; no `actionlint` available. All seven
+`uses` actions are SHA-pinned, `permissions: contents: read` (confirmed in the
+job log), no `secrets`, no `continue-on-error`, no skipped tests or ignored
+failures (`--continue-on-collection-errors` only reports all of them). Each
+command's output goes through `2>&1 | tee` under bash `-eo pipefail`, and
+`if: always()` uploads the logs.
+
+| Job | Commands copied from `tests.yml` | Attempt 1 / 2 |
+|---|---|---|
+| `core-windows` | cargo tests + clippy; now also the timer bridge and `scripts/tests` unittest | success / success |
+| `windows-exe` | `npm ci`, `scripts/build-exe.ps1`, artifact | success / success |
+| `overlay-windows` | `npm ci`, `npx tsc --noEmit`, `npx vitest run` | **success** / success |
+| `bridge-windows` | Python 3.12, `-e ".[dev,live]" "numpy<2.6"`, `build-screen-stream-win.ps1`, the 14-file pytest list | **success** / success |
+| `driver-patches-windows` | pinned CU fetch, patches, `build_read_engine`, `build_windows()`, `IntentTests.csproj`, directed-input tests, `scripts/ci_patch_tests.py` | **success** / success |
+| `bridge-pytest-312` | same pinned driver/deps/helper, then **full** `python -m pytest -q -rs --continue-on-collection-errors --junitxml=logs/pytest-312.xml` | **failure** / **failure** |
+
+**Uploaded log artifacts** (all on the run page): `logs-overlay-windows`
+(`18388117594`), `logs-bridge-windows` (`18387109058`),
+`logs-driver-patches-windows` (`18387509070`), `logs-bridge-pytest-312`
+attempt 1 (`18389482236`) and attempt 2 (`18391165525`); the last two also hold
+`pytest-312.xml`. Job log for the failing pytest step was read from the signed
+Azure blob URL (curl from this sandbox cannot reach that host).
+
+**Full pytest result (Python 3.12.10, Windows Server 2025):** attempt 1
+`18 failed, 36164 passed, 292 skipped, 47 xfailed, 2966 warnings, 1 error in
+1588.77s`; attempt 2 `22 failed, 36160 passed, 292 skipped, 47 xfailed, 1 error
+in 1363.69s`. `-q -rs` short summary lists only skips, so the failure list comes
+from the FAILURES/ERRORS sections of the job log (and the uploaded JUnit XML).
+The five Windows checks above that `tests.yml` defines are now green here; the
+failure is only in the new, expanded whole-suite job.
+
+**How failures were classified:** `git diff --name-only ca339334..HEAD` contains
+**no** `bridge/`, `qa/`, `scripts/` or `.github/workflows/tests.yml` paths; the
+branch changes are Rust settings defaults, five TS source files and the TS
+test/doc alignment, plus docs and the branch-push workflow. All failing tests and
+the code they exercise are byte-identical to the base commit, and the job uses
+the exact `tests.yml` dependency/driver commands. Therefore **0 failures are
+caused by our safer-defaults/code changes**. Four are *exposed by* the new job's
+environment (patched driver installed, so `offers_read_within()` is true); they
+are upstream code/test mismatches, not regressions from the patch. No upstream
+CI run exists for the whole suite on Windows, so "present upstream" below means
+"in unchanged upstream code, reproduced on both attempts", and "unknown" means
+runner/clock-dependent behaviour for which no upstream baseline run exists.
+
+| # | Failure (test file:line) | Cause | Classification |
+|---|---|---|---|
+| 1 | `tests/test_doctor.py:483` (`[raise SystemExit('needs python3 3.11')-…]`) | `driver_refusal` returns `[WinError 2] The system cannot find the file specified` without the path the test expects | Present upstream (Windows-only, both attempts) |
+| 2 | `tests/test_doctor.py:494` | same WinError message | Present upstream (Windows-only, both attempts) |
+| 3 | `tests/test_file_tasks.py:592` | `UnicodeEncodeError` cp1252 from `qa/demo/run_demo.py:1123` `open(..., "a")` with no encoding | Present upstream (Windows locale, both attempts) |
+| 4 | `tests/test_file_tasks.py:618` | same cp1252 write | Present upstream |
+| 5 | `tests/test_file_tasks.py:631` | `UnicodeDecodeError` reading `summary.md` as utf-8; `qa/demo/summarize_demo.py:250` `write_text` with no encoding (byte `0x96`) | Present upstream |
+| 6 | `tests/test_file_tasks.py:648` | same cp1252/utf-8 mismatch | Present upstream |
+| 7 | `tests/test_file_tasks.py:886` (`[excel-filter-<lambda>]`) | same cp1252 write | Present upstream |
+| 8 | `tests/test_first_look.py:227` | extra `_read_within: 6000` in `toolkit.calls` (`real_agent.py:638-647`, `driver_patches.py:273-275`, patch 0072) | Present upstream code/test mismatch, **exposed by the new job's patched-driver environment** |
+| 9 | `tests/test_instant_pages.py:415` (`[brave]`) | Windows returns `brave-browser.EXE`; test asserts `.exe` | Present upstream (case-insensitive FS, both attempts) |
+| 10 | `tests/test_listing_driver_print.py:93` (`[prints-itself]`) | `_read_within` extra key | Present upstream, exposed by patched-driver environment |
+| 11 | `tests/test_listing_driver_print.py:93` (`[prints-nothing]`) | `_read_within` extra key | Present upstream, exposed by patched-driver environment |
+| 12 | `tests/test_one_session.py:1551` | timing `asked - shown = 0.187` vs `>= 0.19` | **Unknown** (runner timing; passed on attempt 2) |
+| 13 | `tests/test_open_first.py:192` | `_read_within` extra key | Present upstream, exposed by patched-driver environment |
+| 14 | `tests/test_session.py:762` (`[step0]`) | no `resumed` event after `resume` on Windows | Present upstream (untouched `session.py`/test; both attempts) |
+| 15 | `tests/test_session.py:762` (`[step1]`) | same | Present upstream |
+| 16 | `tests/test_session.py:773` | `hands.starts` 1 instead of 2 | Present upstream |
+| 17 | `tests/test_session.py:1909` | no `steer` event; `Agent failed: IndexError` in the captured log | Present upstream |
+| 18 | `tests/test_slow_click.py:388` (`[linux-linux-chrome-shows2-True]`) | `--force-renderer-accessibility` missing for the linux branch of `open_page` | Present upstream (both attempts) |
+| E1 | ERROR at teardown of #17 (`tests/conftest.py:183`) | autouse fixture sees `failed.reason: pop from empty list` | Present upstream (consequence of #17; both attempts) |
+| X1–X5 | `tests/test_x11.py:188`/`:207` `test_active_window_notifications[after|unrelated|gap|timeout|lost]` (attempt 2 only) | `remaining = 0.20000000000004547 <= 0.2` float/clock rounding via `x11.py:249` | **Unknown** (clock-sensitive; untouched upstream code, no upstream baseline run) |
+
+Attempt 2 = the same 17 deterministic failures and the same teardown error, **minus**
+#12 (timing passed) **plus** X1–X5, giving 22 failures; the other five Windows
+jobs stayed green on both attempts. No failure was masked, and no test was
+removed or skipped. No fix was attempted: this step was report-and-classify only.
+
+### What I did not run for Option A
+
+- No local Python 3.12 or local cargo/npm Windows runs; no `actionlint`; no
+  installer signing/install on a real Windows desktop; no live/model/real-input
+  tests (`AGENTS.md` requires the person to ask).
+- No whole-suite Windows baseline run at upstream `ca339334` (upstream never
+  runs that suite on Windows), so "present upstream" is established by
+  byte-identical code and two identical attempts, not by an upstream CI run.
+- No `scripts/test.sh` as a whole; no dependency changes; no F-01/F-02/F-04
+  fixes (F-02 needs a design proposal first); **Task 4 not started**.
 
 ## Task 3–6 definitions (given in chat, no issue/file)
 
