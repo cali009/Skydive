@@ -1,12 +1,14 @@
 # HANDOFF — openSkydive Windows safety work
 
 ## Status: Tasks 1, 2, 2b, 3, Option A and Task 4 (report only) done and pushed;
-**F-01 done and pushed, STOPPING FOR REVIEW**. Full dependency findings, tool
-commands and versions are in `DEPENDENCY_AUDIT.md`; the Windows failure baseline,
-merge gate and `_read_within` design are in this file (§ Task 4) and in that
-report's "Handoff" section. F-01 is implemented in `36729ee` + `164d4b4`, with
-Windows CI run https://github.com/cali009/Skydive/actions/runs/53189082823 and
-the baseline-aware merge gate applied below. F-02/F-04 not started.
+**F-01 accepted; F-02 design proposed (report only), STOPPING FOR REVIEW**. Full
+dependency findings, tool commands and versions are in `DEPENDENCY_AUDIT.md`; the
+Windows failure baseline, merge gate and `_read_within` design are in this file
+(§ Task 4) and in that report's "Handoff" section. F-01 is implemented in
+`36729ee` + `164d4b4`, with Windows CI run
+https://github.com/cali009/Skydive/actions/runs/53189082823 and the
+baseline-aware merge gate applied below. The F-02 design is in `F02_DESIGN.md`:
+no code was changed. F-04 and Tasks 5/6 not started.
 
 The user supplied the full task definitions in chat (there is no issue or file for
 them). Work proceeds in order with a review stop after each: 2b → 3 → 4 → 5 → 6.
@@ -587,6 +589,89 @@ release or force-push, no F-02 design/fix, F-04 fix, or Tasks 5/6. Rust checks
 were verified only through the Windows CI run above. `CLAUDE_REPORT.md` was
 regenerated for this step.
 
+## F-02 — design proposal only: DONE (report only), STOPPING FOR REVIEW
+
+User task: propose the F-02 design, no code changes, report only. Requirements:
+by default the driver log must not contain typed text, passwords, step code,
+message contents or screenshots; cover errors, crashes and debug output too; say
+how existing logs are handled and do not delete them without asking; add size and
+age limits for new logs with safe Windows permissions; show whether the external
+pinned driver needs a patch, configuration or upstream change, with maintenance
+cost; include tests that type a fake secret and search every output for it; also
+note whether the F-01 "blocked" notice tells the user how to recover from a
+corrupt or read-only settings file.
+
+**Deliverable:** `F02_DESIGN.md` (9 sections). No code, test, patch, dependency,
+workflow, settings or behaviour-documentation change; only this handoff, that
+report and the regenerated `CLAUDE_REPORT.md` were written. Evidence comes from
+in-repo files and a read-only fetch of the pinned driver commit
+`0f3daaae03bba12aac3d78c89679f51e3bdda9b2` into `/tmp` (not the workspace).
+
+Summary of the design (full detail in the report):
+
+- **Default `counts` mode** enforced by an allow-list at the four journal choke
+  points in the driver's `interface_adapter/mcp/diagnostics.py` (`_record`,
+  `record_pipeline`, `record_observation`, `flush`): fixed words, ids, counts and
+  durations only; drop `code`, `title`, output/result text, `params`, `presentation`,
+  `observed`, free `reason`/`detail`/`str(error)`/`logError`, and the encoded
+  observation `result` bytes; unknown event kinds fail closed. `off` mode creates
+  nothing; an unsafe `full`/trace mode would be developer opt-in, documented and
+  still capped/ACL-protected. Errors, crashes (bounded `stderrSummary`/frames) and
+  debug output are in the allow-list and the secret-scanning tests.
+- **Limits for new logs:** 16 KiB/line, 8 MiB/file rotation, 64 MiB folder, 500
+  files, 7 days, pruning only own-named regular files in the new folder oldest
+  first, fail closed if a cap or ACL cannot be enforced. Mirrors
+  `bridge/openskydive_bridge/run_log.py` (7 days, 2000, own-name regex, `off`).
+- **Windows ACL:** new folder `%APPDATA%\dev.thinkflowlab.openskydive\driver-logs`
+  set by the bridge's `COMPUTER_USE_LOG_DIR` (the driver forwards every
+  `COMPUTER_USE_*` knob, `computer_use_agent/connection.py:131-145`); protected
+  DACL with inheritance disabled, only the current user's SID + SYSTEM, with
+  `(OI)(CI)` so files inherit; POSIX stays `0700`/`0600`. `icacls` is the
+  preferred mechanism (no dependency change); `win32security` would need checking
+  against `scripts/prune_runtime.py`'s `PYWIN32_NEEDED`.
+- **Existing logs:** the legacy `%USERPROFILE%\.computer-use\logs` /
+  `~/.computer-use/logs` files stay untouched, unread and undeleted; automatic
+  pruning applies only to new logs. Any deletion or ACL change of legacy files
+  needs an explicit user action with confirmation (precedent: Settings → History →
+  Clear history) and the user's approval; the uninstaller is not changed.
+- **Patch / configuration / upstream:** configuration alone cannot do it
+  (`Journal` has no off switch, content policy, caps or ACL); recommended route
+  is one new patch (`0119-…`, confined to `diagnostics.py`, which none of the 104
+  existing patches touch) plus a small bridge env-var change, with an upstream
+  issue and removal when a later pin has it. Cost: patch note, `SETUP_VERSION`
+  bump (97), `UPGRADING.md` row, weekly `driver-develop.yml` conflict check,
+  rebasing with the series on each pin move, CI's `driver-patches` /
+  `driver-patches-windows` jobs (patch tests auto-discovered by
+  `scripts/ci_patch_tests.py`, so no workflow change), and a small adjustment to
+  `qa/live/driver_actions.py` because it parses `execution_start.code` for
+  benchmark `driver_calls` (the design emits a fixed-word `methods` list instead).
+- **Tests:** type a unique fake secret through the real driver and search every
+  persisted/console output for it (journal and rotated files, legacy folder,
+  stderr/stdout captures including chunked writes, `launcher*.log`, run logs,
+  history, temp files, `*.dmp`/`*.log`, CI `logs/*.txt`, MCP `_meta`); repeat for
+  an error step, a worker crash/restart, forced debug output, Windows/POSIX ACLs,
+  caps with a fake clock, `off` mode, the benchmark reader and patch-series
+  checks. The live `computer_use` code and the model conversation are the
+  intended data path, not outputs — the tests assert typing still works.
+- **F-01 blocked notice answer:** partly. It gives an actionable hint for a
+  read-only/permission file ("Give your account access to the file and its
+  folder, then start openSkydive again", both locales) and states no task starts;
+  for a **corrupt** file it is misleading — granting access cannot repair JSON,
+  no path or repair/move/reset instruction is given, `core.unread.*` repair
+  guidance is suppressed because `untold_notice()` takes the announcement first
+  and `load()` returns careful values early, `--doctor` prints an empty
+  `problem()`, `save()` refuses writes, and a restart still holds the agent. A
+  cause-specific notice is an F-01 follow-up needing its own approval, not part
+  of the F-02 fix.
+
+### What I did not run (F-02 design)
+
+No driver, bridge or app run; no log produced, ACL inspected, crash dump captured
+or secret-scanning test executed; the docs-only push starts another CI run, which
+is not awaited or used as evidence. No patch written, no upstream issue filed, no
+dependency/workflow change, no deletion or permission change of any existing log,
+no F-04 fix, OmniRoute script or Task 6 proposal. `CLAUDE_REPORT.md` regenerated.
+
 ## Task 3–6 definitions (given in chat, no issue/file)
 
 3. **DONE (report only)** — audit key storage, logs, data sent to providers, MCP,
@@ -608,9 +693,10 @@ regenerated for this step.
 1. **F-01 (High, confirmed):** an existing `settings.json` from an older install
    kept the old risky values — the new defaults were not a migration
    (options in `SECURITY_AUDIT.md`). **Implemented in `36729ee` + `164d4b4`,
-   verified by 8 Rust tests and Windows CI run `53189082823`, awaiting review**
-   (§ F-01 above). Until approved, treat the fix as proposed, not released; no
-   merge/release was performed. Without it, `keepHistory:true` /
+   verified by 8 Rust tests and Windows CI run `53189082823`, ACCEPTED by the
+   user** (§ F-01 above). No merge/release was performed; the blocked notice's
+   corrupt-file recovery gap is noted in § F-02 design. Without it,
+   `keepHistory:true` /
    `checkUpdates:true` / MCP stayed on for those users, so F-03, F-04 and F-05
    stayed live for them.
 2. **Behavioural consequences of the new defaults:** `confirm_all: true` asks

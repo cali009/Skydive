@@ -1,217 +1,165 @@
-# Report for Claude — decision brief after F-01 (one-time safer-defaults migration)
+# Report for Claude — decision brief after the F-02 design proposal (report only)
 
 Generated 2027-01-01 (UTC). Purpose: a factual, self-contained status report the
 user can hand to Claude so it can decide the next steps. Everything below is
-verified from the repository, the GitHub Actions API and the signed Windows job
-logs; anything not run or not verified is explicitly marked. This is a report,
-not an instruction to change anything. Prior-task detail remains in
-`SECURITY_AUDIT.md`, `DEPENDENCY_AUDIT.md` and `HANDOFF.md`.
+verified from the repository, the GitHub Actions API, the signed Windows job logs
+and a **read-only** fetch of the pinned external driver; anything not run or not
+verified is marked. This is a report, not an instruction to change anything.
+The full design is `F02_DESIGN.md`; earlier detail is in `SECURITY_AUDIT.md`,
+`DEPENDENCY_AUDIT.md` and `HANDOFF.md`.
 
 ## 1. Where the work stands
 
-- Session branch: `arena/9a025b34-skydive` (fixed; do not create/rename branches).
-  Required base of the work: `ca339334cdaa7a50ebb21c9f300434288925cea5`;
-  `origin/main` is `ea707a0`, a README-only commit with unrelated history.
-  No merges, releases or force-pushes were made.
-- Tasks completed, each with a review stop: 1 (`safer-defaults.patch`), 2
-  (`core-windows` + `windows-exe` green), 2b (finish defaults in TS fakes,
-  welcome view, overlay fallbacks, docs), 3 (report-only `SECURITY_AUDIT.md`,
-  13 findings F-01..F-13), approved Option A (only
-  `.github/workflows/windows-safety.yml` changed, `6b707c40`), Task 4
-  (report-only `DEPENDENCY_AUDIT.md` + baseline/gate in `HANDOFF.md`, `2d99a65`),
-  and now **F-01 (implementation + Rust tests, DONE, STOPPING FOR REVIEW)**.
-- F-01 commits: `36729ee4e63128040a96a85b6fbb918679cfdf98` (implementation, 8
-  Rust tests, notices, docs) and
-  `164d4b45ee867e87c3ae73e02f05e1495cf6923f` (test-assertion type fix). Pushed
-  to `origin/arena/9a025b34-skydive` as `2d99a65..36729ee` and
-  `36729ee..164d4b4`. The `HANDOFF.md` / this report refresh for this step is a
-  docs-only commit on the same branch.
-- **F-01 CI run URL:
-  https://github.com/cali009/Skydive/actions/runs/53189082823** (commit
-  `164d4b4`). The earlier run
-  https://github.com/cali009/Skydive/actions/runs/53188575971 (commit
-  `36729ee`) **failed at `cargo test`**: four `E0308` mismatches
-  (`Option<String>` vs `Option<&str>`) in a new test helper; it was cancelled
-  when the fix landed, and the fix is a real correction, not a retry or a
-  loosened test.
-- **Next after approval:** propose the F-02 design → fix F-04, **stopping after
-  each**; then Task 5 (OmniRoute verification script) and Task 6 (prioritized
-  improvement proposal). F-02 needs its design before the fix. Nothing from
-  F-02, F-04 or Tasks 5/6 has been started.
+- Session branch: `arena/9a025b34-skydive` (fixed; no branch creation/renaming).
+  Required work base `ca339334cdaa7a50ebb21c9f300434288925cea5`; `origin/main` is
+  `ea707a0`, a README-only commit with unrelated history. No merges, releases or
+  force-pushes.
+- Completed, each with a review stop: 1 (`safer-defaults.patch`), 2, 2b, 3
+  (report-only `SECURITY_AUDIT.md`, findings F-01..F-13), approved Option A (only
+  `.github/workflows/windows-safety.yml` changed, `6b707c40`), Task 4 (report-only
+  `DEPENDENCY_AUDIT.md` + baseline/gate, `2d99a65`), and F-01 (`36729ee` +
+  `164d4b4`, 8 Rust tests, run
+  https://github.com/cali009/Skydive/actions/runs/53189082823, gate applied).
+  **F-01 is accepted.**
+- **Current step: F-02 design only, DONE, STOPPING FOR REVIEW.** Deliverable
+  `F02_DESIGN.md` (9 sections), plus this report and the `HANDOFF.md` update, all
+  documentation. **No code, test, patch, dependency, workflow, settings or
+  behaviour-documentation change was made.** The docs-only push starts another
+  CI run; it is not awaited or used as evidence for this report.
+- **Next after approval:** implement the F-02 fix from the approved design (stop
+  for review), then F-04 (stop), then Task 5 (OmniRoute verification script;
+  CI cannot reach the user's localhost, done only when the user's results show
+  text/image/tool-call), then Task 6 (prioritized improvements, no
+  implementation). F-04 and Tasks 5/6 have not started.
 
-## 2. What F-01 was and what it changed
+## 2. What F-02 is and what the design proposes
 
-User task, verbatim in substance: one-time migration for settings from older
-installs. Set `confirm_risky=true`, `confirm_all=true`,
-`voice_approvals=false`, `keep_history=false`, `check_updates=false`; keep all
-other settings; record that it ran so later user choices are not overwritten;
-show a notice saying what changed; if reading or saving fails, do not let the
-agent run with old unsafe values and do not destroy the existing file. Rust
-tests for an old file, a fresh install, second launch, a later user opt-out, a
-corrupt or read-only file and a failed write. No dependency or workflow changes;
-apply the merge gate; push; give commit hash and run URL; stop for review.
+F-02 (Confirmed, High, `SECURITY_AUDIT.md:106-131`): the computer-use driver's
+own JSONL journal at `~/.computer-use/logs` / `%USERPROFILE%\.computer-use\logs`
+keeps step code, typed text and passwords in plain text, with no size limit and
+no off switch; Private mode does not turn it off (`docs/privacy.md:385-401`).
+Source: `interface_adapter/mcp/diagnostics.py:68-161` (`Journal`) and
+`interface_adapter/mcp/session.py` (call sites) of the pinned driver commit
+`0f3daaae03bba12aac3d78c89679f51e3bdda9b2` (`scripts/computer-use.ref:6-7`).
 
-Six files changed by the implementation commit (290 insertions, 8 deletions):
-`src-tauri/src/settings.rs`, `src-tauri/src/app.rs`, `src/i18n/en.json`,
-`src/i18n/zh-CN.json`, `tests/__snapshots__/settings.en.txt`,
-`docs/privacy.md`. No manifest, lockfile, dependency or workflow change.
+Design headings (full reasoning, tables and line evidence in `F02_DESIGN.md`):
 
-**Migration.** `FileStore::migrate_safer_defaults(running)` reads the file as raw
-JSON fields (`fields()?`). `Ok(None)` (fresh install) or an existing
-`safetyDefaultsAt` marker returns `Ok(false)`. Otherwise it sets the five safe
-values, inserts `safetyDefaultsAt: running`, and writes through the existing
-atomic `write()` / `replace()` path, so **every other field — including unknown
-keys from a newer version — is preserved**. `ensure_safer_defaults(&running)` is
-called at startup after `note_version`, `move_work_in_background` and
-`note_unnamed_entry`, before `InForce::new(store.load())`.
-`Settings::safety_defaults_at: Option<String>` was added and is preserved by
-`from_window`, so a save from the settings window cannot drop the marker;
-`save()` also preserves the pending announcement when it rebuilds `Known`.
+1. **Default `counts` mode — allow-list, not redaction.** One sanitizer at the
+   four journal choke points in `diagnostics.py` keeps only fixed words, ids,
+   counts and durations. Drops `code`/`title` (`execution_start`), output and
+   `execution_end` text, `command_start/end` `params`/`result`, the encoded
+   observation `result` bytes, `presentation`/`observed`, and free `reason`,
+   `detail`, `str(error)` and `logError`. Unknown event kinds fail closed. So by
+   default no typed text, passwords, step code, message/window/field contents or
+   screenshots; errors (`worker_failure`, `execution_reset`, `_meta`), crashes
+   (bounded `stderrSummary`/frames) and debug output (`pipeline`,
+   `_LOG.debug(..., exc_info=True)`, tracebacks reaching stderr) are covered.
+   `off` creates nothing; an unsafe `full`/trace mode would be developer opt-in,
+   documented and still capped/ACL-protected. The bridge's `scrub_stderr` /
+   `redact.py` protects only its own stderr and cannot know arbitrary text.
+2. **Limits for new logs:** 16 KiB per line, 8 MiB per file with rotation, 64 MiB
+   folder, 500 files, 7 days; pruning by mtime only on own-named regular files
+   in the new folder, no symlinks/junctions; cap or ACL failure stops logging.
+   Precedent: `bridge/openskydive_bridge/run_log.py` (7 days, 2000, own regex,
+   `off`).
+3. **Safe Windows permissions:** new folder
+   `%APPDATA%\dev.thinkflowlab.openskydive\driver-logs`, set through
+   `COMPUTER_USE_LOG_DIR` (`computer_use_agent/connection.py:131-145` forwards
+   every `COMPUTER_USE_*` knob); protected DACL, inheritance disabled, only the
+   current user's SID + SYSTEM with `(OI)(CI)`; POSIX stays `0700`/`0600`.
+   Preferred mechanism `icacls` (no dependency change; used in
+   `bridge/tests/test_runs_commands_mac.py:203-217`); `win32security` would need
+   checking against `scripts/prune_runtime.py:40-46`.
+4. **Existing logs:** legacy files stay untouched, unread and undeleted;
+   automatic pruning applies only to new logs. No deletion or ACL change of
+   legacy files without an explicit user action with confirmation (precedent
+   Settings → History → Clear history) and approval; uninstaller unchanged.
+   Docs to update when the fix lands: `docs/privacy.md`, both READMEs,
+   `docs/benchmarks.md:408`, `docs/live-voice.md:90`, `SECURITY_AUDIT.md`.
+5. **External pinned driver:** config alone cannot do it (`Journal` has no
+   supported off switch, content policy, caps or ACL). Recommended: one new
+   `0119-…patch` confined to `diagnostics.py` (untouched by the 104 existing
+   patches), plus a small bridge env-var change via `with_driver_env`; file an
+   upstream issue and remove the patch when a later pin carries it. Upstream-only
+   route leaves F-02 unfixed until a pin migration.
+   **Maintenance cost:** patch note (What / Default behaviour changed / Systems /
+   Driver commit / Upstream / Remove when), `SETUP_VERSION` bump (97),
+   `UPGRADING.md` row, weekly `driver-develop.yml` check, rebasing with the
+   series on every pin move (`UPGRADING.md` steps 1-12: release-check, demos,
+   installers, three systems), `driver-patches` / `driver-patches-windows` CI
+   (patch tests auto-discovered by `scripts/ci_patch_tests.py`, so **no workflow
+   change**), plus a small adjustment to `qa/live/driver_actions.py` because it
+   parses `execution_start.code` for benchmark `driver_calls` — the design emits
+   a fixed-word `methods` list instead. No new dependency.
+6. **Tests:** type a unique fake secret through the real driver and search every
+   persisted/console output for it and its escaped forms — journal/rotated/legacy
+   files, stderr+stdout captures (including chunked writes to catch
+   `ScrubbedStream`'s per-write gap), `launcher*.log`, run logs, history, temp
+   files, `*.log`/`*.dmp`, CI `logs/*.txt`, MCP `_meta` — then repeat for an
+   error step, worker crash/restart, forced debug output, Windows/POSIX ACLs,
+   caps with a fake clock, `off` mode, benchmark reader and patch-series checks.
+   The live `computer_use` code and model conversation are the intended data
+   path, not outputs; tests assert typing still works. No test skipped,
+   xfailed, retried or loosened.
 
-**Notice.** On `Ok(true)`, `core.settings.saferDefaults` is announced once: both
-confirmations on, voice approvals / History / daily update check off, other
-choices kept, it happens once, and where to change the choices. It travels the
-existing bar-notice path (`unread_settings` → `untold_notice` → `src/main.ts` →
-`controller.ts`); both locale strings appear in the updated screen snapshot.
-`docs/privacy.md` names the new on-disk field `safetyDefaultsAt`.
+## 3. F-01 "blocked" notice — answer to the user's question
 
-**Fail-closed.** On any read or write error, `ensure_safer_defaults` sets
-`blocked=true`, replaces `Known` with `Settings::careful()` (`was_wrong=true`)
-and announces `core.settings.saferDefaultsBlocked` with `{error}`, the file left
-as it was, no task until it can be read/saved, restart openSkydive. `load()`
-then returns careful values without reading the file, `save()` refuses to write,
-and `start_bridge` returns early (`holds_agent()`). No `keep_copy`, no
-truncation, no destruction: a later restart can migrate the untouched file.
-`FileStore::fail_write` (set only by tests) makes `write()` error; the field and
-its guard are compiled into normal builds so the tested failure path is the real
-one.
+**Partly: yes for read-only/permission, no for corrupt.** `core.settings.saferDefaultsBlocked`
+(en + zh-CN) says "settings.json was left as it was, and no task will start until
+it can be read and saved. Give your account access to the file and its folder,
+then start openSkydive again." That is actionable for a read-only file or ACL and
+correctly states the fail-closed behaviour. For **corrupt JSON** it is
+misleading: access cannot repair it, no file path or repair/move/reset instruction
+is given, `core.unread.*` repair guidance is suppressed because
+`untold_notice()` takes the announcement first and `load()` returns careful
+values early, `--doctor` prints an empty `problem()`, `save()` refuses writes,
+and a restart still holds the agent (`src-tauri/src/settings.rs:805-826,875-881,907-912`,
+`src-tauri/src/app.rs:2836-2840`, F-01 corrupt-file test). A cause-specific
+notice is an F-01 follow-up needing its own approval, not part of the F-02 fix.
+F-01's fail-closed behaviour, one-time marker and migration stay as accepted.
 
-## 3. Rust tests added (8; all in `src-tauri/src/settings.rs`)
+## 4. Prior context that still constrains decisions
 
-`an_older_install_gets_only_the_five_safer_choices_and_records_it_ran`,
-`an_older_install_is_told_once_what_the_migration_changed`,
-`a_fresh_install_needs_no_migration_and_starts_with_the_safe_defaults`,
-`a_second_launch_does_not_migrate_or_announce_again`,
-`a_later_opt_out_is_not_overwritten_by_the_next_launch`,
-`a_corrupt_settings_file_is_left_alone_and_holds_the_agent`,
-`a_read_only_settings_file_is_left_alone_and_holds_the_agent`,
-`a_failed_write_leaves_the_old_file_and_holds_the_agent_until_the_next_start`.
+- Merge gate (unchanged): five main jobs green (`core-windows`, `windows-exe`,
+  `overlay-windows`, `bridge-windows`, `driver-patches-windows`);
+  `bridge-pytest-312` no failure outside the **17 upstream failures + 1 teardown
+  error** baseline, comparing nodeid **and** error text; a changed error for a
+  baseline test counts as new; flaky tests reported separately with run IDs;
+  never skip/loosen/retry them; no `continue-on-error` or ignored exit. F-01's
+  run `53189082823` passed the gate with 22 failed + 1 error = 17 baseline + 5
+  known-flaky `test_x11.py` cases + baseline teardown; one timing-derived number
+  in a baseline signature differed (`'_read_within': 5984` vs 6000, computed
+  from `time.monotonic()` in `real_agent.py:646`) and was recorded, not ignored.
+- Baseline classification: 12 test/CI-environment entries, 6 possible real
+  Windows runtime bugs (5 cp1252/UTF-8, 1 `.EXE` casing) not ruled out, none
+  confirmed or caused by our changes. `_read_within` (D-RW) is design only.
+- `SECURITY_AUDIT.md`: F-01 High (implemented, accepted); **F-02 High** (this
+  design); F-04 Medium (custom `http://` endpoint can send key + screenshots);
+  F-03/F-05 Medium; F-06..F-11/F-13 Low; F-12 Suspected Low.
+- `DEPENDENCY_AUDIT.md`: npm 0 vulnerabilities; Python no lock, one advisory at
+  the top of allowed ranges (`pillow 13.0.0`, `CVE-2026-137940`); Rust custom
+  RustSec matcher 7 hits around Linux-only `zbus 4.4.0`, unconfirmed by
+  `cargo audit`. Audit gaps listed in that report.
 
-The old-file fixture includes `model`, `pauseOnInput`, a `shortcuts` entry,
-`lastVersion` and an unknown `fromANewerVersion` key; all are asserted
-preserved. Assertions cover the five values, the marker, the success and blocked
-notice codes, careful fallback values, blocked saves, byte-for-byte survival of
-the original file and a successful migration on restart. Windows CI shows the
-lib test count rising from **598** (run `53154891796`, before F-01) to **606**
-(new run) — exactly these 8 tests — with 604 passed, 0 failed, 2 ignored.
+## 5. What was not run / unverified
 
-## 4. Verification and the merge gate (run `53189082823`)
+No driver, bridge or app run; no log produced, ACL inspected, crash dump captured
+or secret-scanning test executed for this step; the docs-only push starts another
+CI run, which is not awaited or used as evidence. No patch written, no upstream
+issue filed, no
+dependency/workflow change, no deletion or permission change of any existing
+log, no F-04 fix, OmniRoute script or Task 6 proposal. Findings about the
+external driver come from a read-only fetch of its pinned commit into `/tmp`
+(outside the workspace) plus `docs/privacy.md`, not a live reproduction.
 
-- **Five main jobs green:** `core-windows`, `windows-exe`, `overlay-windows`,
-  `bridge-windows`, `driver-patches-windows`. In `core-windows`:
-  `cargo test --lib --test mcp_mode --test update --test install --test doctor
-  --test one_copy --test chatgpt --quiet` green (606 lib tests + 55/33/25/5/22/31
-  integration tests), `cargo clippy --quiet -- -D warnings` green, the
-  desktop/bridge schedule check green, `python -m unittest discover -s
-  scripts/tests` green, the ignored `timer_bridge` test green.
-- **Locally before the last Rust-only edits:** `npm ci` 72 packages / 0
-  vulnerabilities; `npx tsc --noEmit` exit 0;
-  `npx vitest run tests/screens.test.ts -u` 28 passed / 1 snapshot updated;
-  `npx vitest run` 88 files / 2956 tests passed; both locale JSON files load;
-  `git diff --check` clean. `python3 -m unittest discover -s scripts/tests`
-  locally: 236 tests, 21 errors / 8 skipped, all errors from
-  `FileNotFoundError: 'cargo'` (no Rust toolchain in the sandbox), not product
-  failures; the same suite is green in CI.
-- `bridge-pytest-312` is **red**: 22 failed, 36160 passed, 292 skipped, 47
-  xfailed, 1 error (1559.98 s). The signed job log and the
-  `logs-bridge-pytest-312` artifact (ID `18422622377`) were examined. The 22 =
-  **17 deterministic baseline failures** + **5 known-flaky `test_x11.py`
-  parametrizations**; the 1 error is the baseline teardown error
-  (`tests/conftest.py:183`, `failed.reason: pop from empty list`).
-- **Nodeid AND error text** were compared for every baseline entry against the
-  `DEPENDENCY_AUDIT.md` / `HANDOFF.md` baseline: same `WinError 2` wording,
-  cp1252 `UnicodeEncodeError` / `UnicodeDecodeError` positions, `.EXE` casing
-  diff, `_read_within` extra key, `resumed` / `steer` event assertions,
-  `--force-renderer-accessibility` assertion and teardown text. One
-  timing-derived number differs within a baseline signature:
-  `test_first_look.py:227` showed `'_read_within': 5984` here, while the other
-  three showed 6000; `bridge/openskydive_bridge/real_agent.py:646` computes it
-  from `time.monotonic()` on every run, so the extra-key signature and cause are
-  unchanged. This is recorded rather than ignored. **No new nodeid, no new
-  collection/teardown error, no changed error for a baseline test** → **gate
-  passes** under the baseline-aware decision rule.
-- **Flaky tests for this run (separate):** five
-  `test_x11.py::test_active_window_notifications[after|unrelated|gap|timeout|lost]`
-  (`tests/test_x11.py:188,207`, `x11.py:249`,
-  `remaining = 0.20000000000004547 <= 0.2`) failed in run `53189082823`; they
-  passed in two of the three baseline runs. `test_one_session.py:1551`
-  (`0.187 >= 0.19`) passed here. Neither was skipped, xfailed, retried,
-  widened or ignored; no `continue-on-error`; no workflow change. The job's own
-  conclusion stays red while the baseline exists, as the gate anticipates.
+## 6. Standing constraints
 
-## 5. What was not run / known limits
-
-No local `cargo test`, `cargo clippy`, `cargo fmt` or `rustfmt` (no
-`cargo`/`rustc`/`rustfmt`, no crates.io/rustup access in this sandbox); no local
-`scripts/test.sh`; no local Python 3.12 bridge pytest (local `bridge/.venv` is
-3.11 and cannot collect the 3.12-only tests); no live app/UI check of the two
-notices against a real older install, no installed-binary, installer or
-signed-build run. Rust verification comes only from the Windows CI run above.
-The artifact zip could not be downloaded directly in the sandbox (blob TLS
-failure), so the baseline comparison used the signed job log text that the
-artifact mirrors; the XML/text artifacts themselves remain on GitHub. No
-F-02 design/fix, F-04 fix, OmniRoute script or Task 6 proposal.
-
-## 6. Prior audit context that still constrains decisions
-
-- `SECURITY_AUDIT.md`: F-01 High (older install keeps risky values — now
-  implemented, pending review); **F-02 High** (plaintext/unbounded driver log,
-  needs a design proposal before any fix); **F-04 Medium** (custom `http://`
-  endpoint can send key + screenshots); F-03/F-05 Medium; F-06–F-11/F-13 Low;
-  F-12 Suspected Low. Verified controls are listed there.
-- `DEPENDENCY_AUDIT.md`: npm 0 vulnerabilities / 128 deps; Python no lock, one
-  advisory at the top of the allowed ranges (`pillow 13.0.0`,
-  `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9`, fix_versions `[]`); Rust 524
-  packages, custom RustSec matcher 7 hits around `zbus 4.4.0` (Linux-only
-  chain via `keyring` → `secret-service`), unconfirmed by `cargo audit` because
-  no toolchain. Explicitly not audited: `cargo audit`/`tree`, a resolved Python
-  environment, OSV, `pywin32`, pinned-driver transitives, CI-only installs,
-  action pins, `npm ls`, SBOM/licenses, dynamic checks.
-- **Baseline = 17 upstream failures + 1 teardown error** by name, classified
-  with evidence: 12 test/CI environment, 6 possible real Windows runtime bugs
-  (5 cp1252/UTF-8, 1 `.EXE` casing), none confirmed as a shipped-runtime bug,
-  none caused by our changes. Merge gate: five main jobs green;
-  `bridge-pytest-312` no failure outside the baseline (compare nodeid AND error
-  text; a changed error for a baseline test is new); flaky tests reported
-  separately with run IDs; never skip/loosen/retry them. `_read_within` remains
-  **design only** (D-RW in `DEPENDENCY_AUDIT.md`), no code change.
-- Option A workflow: six jobs, `contents: read`, 0 unpinned `uses:`, no
-  `secrets.`, Windows Server 2025, Python 3.12.10, SHA-pinned actions, logs
-  uploaded. No workflow may be changed again without asking.
-
-## 7. Decisions this enables
-
-1. **Approve or reject F-01** (`36729ee` + `164d4b4`). If rejecting, say which
-   of the six scenarios, the one-time marker, the notice or the fail-closed
-   behaviour needs different handling. No merge/release has been done.
-2. After approval: **F-02 design proposal first** (no code), then the F-04 fix,
-   **stopping after each**; then Task 5 (script for
-   `http://localhost:20128/v1`, harmless text/image/tool call; CI cannot reach
-   the user's localhost; done only when the user's results show all three) and
-   Task 6 (prioritized safety/reliability/speed improvements with effort and
-   risk, no implementation).
-3. Decide later whether to address the 6 possible Windows runtime bugs, the
-   `_read_within` design, Python lock creation and the Rust `zbus` chain; none is
-   required by the current task.
-
-## 8. Standing constraints and sandbox note
-
-Work only on `arena/9a025b34-skydive`; do not create/rename branches, merge,
-release or force-push. Follow `AGENTS.md`; do not weaken `gate.py`,
-`arbiter.py`, `hands_off.py`, `scope.py`; keys stay out of logs/text; name any
-new network destination in `docs/privacy.md`. No dependency or workflow changes
-for F-01; no workflow change again without asking; no test may be skipped,
-loosened, xfailed, retried or have its failure ignored to get a pass. Update
-`HANDOFF.md` after each task, state what was not run, and stop for review after
-each task. This sandbox has no Rust toolchain and no local Python 3.12; CI is
-the source of truth for Rust and 3.12 pytest results.
+Work only on `arena/9a025b34-skydive`; no branch creation/renaming, merge,
+release or force-push. Follow `AGENTS.md`; do not weaken `gate.py`, `arbiter.py`,
+`hands_off.py`, `scope.py`; keys stay out of logs/text; name any new on-disk
+file/folder and network destination in `docs/privacy.md` and the PR. No workflow
+change again without asking (Option A exception consumed); no test may be
+skipped, loosened, xfailed, retried or have its failure ignored to get a pass.
+Stop for review after each task, update `HANDOFF.md` and regenerate this report,
+and state what was not run. Local sandbox: no Rust toolchain and no Python 3.12;
+CI is the source of truth for Rust and 3.12 pytest results.
