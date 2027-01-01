@@ -2472,9 +2472,9 @@ mod tests {
         serde_json::from_slice(json_in(&fs::read(&store.path).unwrap())).unwrap()
     }
 
-    /// The version that migration noted in the file; none while it has not run.
-    fn marked(store: &FileStore) -> Option<String> {
-        fields(store).get(SAFETY_DEFAULTS_AT).and_then(serde_json::Value::as_str).map(String::from)
+    /// The version that migration noted in the file; empty while it has not run.
+    fn marked(store: &FileStore) -> String {
+        fields(store).get(SAFETY_DEFAULTS_AT).and_then(serde_json::Value::as_str).unwrap_or_default().into()
     }
 
     #[test]
@@ -2490,7 +2490,7 @@ mod tests {
         assert_eq!(after.shortcuts["toggle"], "K1");
         assert_eq!(after.last_version.as_deref(), Some("0.3.2"));
         assert!(fs::read_to_string(&store.path).unwrap().contains("fromANewerVersion"), "unknown keys are kept");
-        assert_eq!(marked(&store), Some("0.9.9"), "it ran at this version");
+        assert_eq!(marked(&store), "0.9.9", "it ran at this version");
 
         let again = restarted(&store);
         again.ensure_safer_defaults("0.10.0");
@@ -2528,7 +2528,7 @@ mod tests {
         });
         assert!(after.confirm_risky && after.confirm_all && !after.voice_approvals && !after.keep_history && !after.check_updates);
         assert_eq!(store.untold_notice(), None, "nothing changed for the person");
-        assert_eq!(marked(&store), Some("0.9.9"), "so the next launch never migrates");
+        assert_eq!(marked(&store), "0.9.9", "so the next launch never migrates");
     }
 
     #[test]
@@ -2543,7 +2543,7 @@ mod tests {
             again.ensure_safer_defaults(version);
             assert_eq!(fs::read(&store.path).unwrap(), written, "the file is not even rewritten");
             assert_eq!(again.untold_notice(), None);
-            assert_eq!(marked(&again), Some("0.9.9"));
+            assert_eq!(marked(&again), "0.9.9");
             assert!(!again.holds_agent());
         }
     }
@@ -2565,7 +2565,7 @@ mod tests {
         .from_window(&read);
         store.save(&opted_out).unwrap();
         assert_eq!(store.load(), opted_out);
-        assert_eq!(marked(&store), Some("0.9.9"), "a save from the window keeps the marker");
+        assert_eq!(marked(&store), "0.9.9", "a save from the window keeps the marker");
         let next = restarted(&store);
         next.ensure_safer_defaults("0.10.0");
         assert_eq!(next.load(), opted_out, "the person's later choices are their own");
