@@ -187,16 +187,16 @@ pub struct Settings {
     pub mic_on: bool,
     /// Dictation listens again after each task of the person's.
     pub keep_listening: bool,
-    /// Safe mode: ask before each step that sends, deletes or pays. Off is Normal mode, the default, which does what the
-    /// person said without asking, commands included, except deleting for good and paying what they did not name.
+    /// Safe mode: ask before each step that sends, deletes or pays. On by default. Off is Normal mode, which does what
+    /// the person said without asking, commands included, except deleting for good and paying what they did not name.
     pub confirm_risky: bool,
-    /// Ask before every step that clicks or types, not only the ones that look risky.
+    /// Ask before every step that clicks or types, not only the ones that look risky. On by default.
     pub confirm_all: bool,
     /// Pause before a click or keystroke when you have just used the mouse or keyboard.
     pub pause_on_input: bool,
-    /// A spoken yes or no through Qwen cloud voice may answer the question on screen, as its buttons do. On by default
-    /// (and in files from before it), so voice does not send the person to the mouse; it can be turned off. The overlay
-    /// reads it, and gives it to the bridge when cloud voice is turned on.
+    /// A spoken yes or no through Qwen cloud voice may answer the question on screen, as its buttons do. Off by default
+    /// (and in files from before it), so a spoken answer cannot approve a question on screen; it can be turned on. The
+    /// overlay reads it, and gives it to the bridge when cloud voice is turned on.
     pub voice_approvals: bool,
     /// The voice the person picked; none until they do, and then their keys decide (`voice_setup::in_use`).
     #[serde(deserialize_with = "picked_voice")]
@@ -226,7 +226,7 @@ pub struct Settings {
     pub shortcuts: BTreeMap<String, String>,
     /// Draw each button's shortcut on it in the overlay.
     pub show_shortcut_hints: bool,
-    /// Ask GitHub once a day whether a newer release exists.
+    /// Ask GitHub once a day whether a newer release exists. Off by default.
     pub check_updates: bool,
     /// Whether the setup window was shown. On Windows and Linux it opens once even when nothing is missing.
     pub setup_seen: bool,
@@ -328,10 +328,10 @@ impl Default for Settings {
             mode: OverlayMode::default(),
             mic_on: true,
             keep_listening: false,
-            confirm_risky: false,
-            confirm_all: false,
+            confirm_risky: true,
+            confirm_all: true,
             pause_on_input: true,
-            voice_approvals: true,
+            voice_approvals: false,
             voice_source: None,
             voice_chat_address: None,
             voice_chat_model: None,
@@ -342,11 +342,11 @@ impl Default for Settings {
             background_input: false,
             private_mode: false,
             private_app: None,
-            keep_history: true,
+            keep_history: false,
             mcp_enabled: false,
             shortcuts: BTreeMap::new(),
             show_shortcut_hints: true,
-            check_updates: true,
+            check_updates: false,
             setup_seen: false,
             last_version: None,
         }
@@ -945,11 +945,11 @@ mod tests {
     }
 
     #[test]
-    fn defaults_have_the_mic_on_and_normal_mode() {
+    fn defaults_have_the_mic_on_and_ask_before_every_step() {
         let settings = Settings::default();
-        assert!(settings.mic_on && !settings.confirm_risky && settings.keep_history);
+        assert!(settings.mic_on && settings.confirm_risky && !settings.keep_history);
         assert!(!settings.mcp_enabled && !settings.private_mode);
-        assert!(!settings.confirm_all);
+        assert!(settings.confirm_all);
         assert!(settings.pause_on_input);
     }
 
@@ -1397,7 +1397,7 @@ mod tests {
 
     #[test]
     fn a_choice_to_be_asked_in_an_older_file_is_kept() {
-        for (file, asks) in [(r#"{"confirmRisky":true}"#, true), (r#"{"confirmRisky":false}"#, false), ("{}", false)] {
+        for (file, asks) in [(r#"{"confirmRisky":true}"#, true), (r#"{"confirmRisky":false}"#, false), ("{}", true)] {
             assert_eq!(serde_json::from_str::<Settings>(file).unwrap().confirm_risky, asks, "{file}");
         }
     }
@@ -1985,36 +1985,36 @@ mod tests {
     }
 
     #[test]
-    fn update_checks_are_on_unless_switched_off_even_in_an_older_file() {
+    fn update_checks_are_off_unless_switched_on_even_in_an_older_file() {
         let (_dir, store) = store();
         store.save(&Settings::default()).unwrap();
         fs::write(&store.path, r#"{"appearance":"popover","showShortcutHints":false}"#).unwrap();
         let loaded = store.load();
-        assert!(loaded.check_updates);
+        assert!(!loaded.check_updates);
         assert!(!loaded.show_shortcut_hints);
-        let off = Settings {
-            check_updates: false,
+        let on = Settings {
+            check_updates: true,
             ..Settings::default()
         };
-        store.save(&off).unwrap();
-        assert!(!store.load().check_updates);
-        assert_eq!(serde_json::to_value(&off).unwrap()["checkUpdates"], false);
+        store.save(&on).unwrap();
+        assert!(store.load().check_updates);
+        assert_eq!(serde_json::to_value(&on).unwrap()["checkUpdates"], true);
     }
 
     #[test]
-    fn approving_by_voice_is_on_by_default_and_in_files_from_before_it_and_stays_off_once_turned_off() {
-        assert!(Settings::default().voice_approvals);
+    fn approving_by_voice_is_off_by_default_and_in_files_from_before_it_and_stays_on_once_turned_on() {
+        assert!(!Settings::default().voice_approvals);
         let (_dir, store) = store();
         store.save(&Settings::default()).unwrap();
         fs::write(&store.path, r#"{"micOn": false}"#).unwrap();
-        assert!(store.load().voice_approvals);
-        let off = Settings {
-            voice_approvals: false,
+        assert!(!store.load().voice_approvals);
+        let on = Settings {
+            voice_approvals: true,
             ..Settings::default()
         };
-        store.save(&off).unwrap();
-        assert!(!store.load().voice_approvals);
-        assert_eq!(serde_json::to_value(&off).unwrap()["voiceApprovals"], false);
+        store.save(&on).unwrap();
+        assert!(store.load().voice_approvals);
+        assert_eq!(serde_json::to_value(&on).unwrap()["voiceApprovals"], true);
     }
 
     fn talking_to_qwen() -> Settings {
@@ -2191,11 +2191,11 @@ mod tests {
         let before = Settings::default();
         let changed = [
             Settings {
-                confirm_risky: true,
+                confirm_risky: false,
                 ..before.clone()
             },
             Settings {
-                confirm_all: true,
+                confirm_all: false,
                 ..before.clone()
             },
             Settings {
@@ -2251,7 +2251,7 @@ mod tests {
             },
             // The overlay reads it, and gives it to the bridge when cloud voice is turned on.
             Settings {
-                voice_approvals: false,
+                voice_approvals: true,
                 ..before.clone()
             },
             // The core puts it on each request and on cloud voice turned on, from the file as it is then.

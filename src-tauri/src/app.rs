@@ -3344,11 +3344,13 @@ mod tests {
     }
 
     #[test]
-    fn normal_mode_is_the_default_and_safe_mode_asks() {
+    fn safe_mode_is_the_default_and_normal_mode_drops_confirmations() {
         let args = |settings: &Settings| invocation_for(settings, std::path::Path::new("/bridge"), false, false).args;
-        assert!(args(&Settings::default()).iter().any(|arg| arg == "--no-confirm"));
-        let safe = Settings { confirm_risky: true, ..Settings::default() };
-        assert!(!args(&safe).iter().any(|arg| arg == "--no-confirm"));
+        assert!(args(&Settings::default()).iter().any(|arg| arg == "--confirm-all"));
+        assert!(!args(&Settings::default()).iter().any(|arg| arg == "--no-confirm"));
+        let normal = Settings { confirm_risky: false, confirm_all: false, ..Settings::default() };
+        assert!(args(&normal).iter().any(|arg| arg == "--no-confirm"));
+        assert!(!args(&normal).iter().any(|arg| arg == "--confirm-all"));
     }
 
     #[test]

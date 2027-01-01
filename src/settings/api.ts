@@ -43,7 +43,7 @@ export interface Settings {
   confirmAll: boolean;
   /** Pause before a click or keystroke when you have just used the mouse or keyboard. */
   pauseOnInput: boolean;
-  /** A spoken yes or no through Qwen cloud voice may answer the question on screen. On by default; can be turned off here. */
+  /** A spoken yes or no through Qwen cloud voice may answer the question on screen. Off by default; can be turned on here. */
   voiceApprovals: boolean;
   /** The voice the person picked, which may use its key; null until they pick one, and then their keys decide. */
   voiceSource: VoiceSource | null;
@@ -68,7 +68,7 @@ export interface Settings {
   shortcuts: Record<string, string>;
   /** Draw each button's shortcut on it in the overlay. */
   showShortcutHints: boolean;
-  /** Ask GitHub once a day whether a newer release exists. */
+  /** Ask GitHub once a day whether a newer release exists. Off by default. */
   checkUpdates: boolean;
   /** Whether the setup window was shown. The core never lets a save take it back. */
   setupSeen: boolean;

@@ -1,0 +1,53 @@
+diff --git a/src-tauri/src/settings.rs b/src-tauri/src/settings.rs
+index 18ff692..bc542e5 100644
+--- a/src-tauri/src/settings.rs
++++ b/src-tauri/src/settings.rs
+@@ -328,10 +328,10 @@ impl Default for Settings {
+             mode: OverlayMode::default(),
+             mic_on: true,
+             keep_listening: false,
+-            confirm_risky: false,
+-            confirm_all: false,
++            confirm_risky: true,
++            confirm_all: true,
+             pause_on_input: true,
+-            voice_approvals: true,
++            voice_approvals: false,
+             voice_source: None,
+             voice_chat_address: None,
+             voice_chat_model: None,
+@@ -342,11 +342,11 @@ impl Default for Settings {
+             background_input: false,
+             private_mode: false,
+             private_app: None,
+-            keep_history: true,
++            keep_history: false,
+             mcp_enabled: false,
+             shortcuts: BTreeMap::new(),
+             show_shortcut_hints: true,
+-            check_updates: true,
++            check_updates: false,
+             setup_seen: false,
+             last_version: None,
+         }
+@@ -947,9 +947,9 @@ mod tests {
+     #[test]
+     fn defaults_have_the_mic_on_and_normal_mode() {
+         let settings = Settings::default();
+-        assert!(settings.mic_on && !settings.confirm_risky && settings.keep_history);
++        assert!(settings.mic_on && settings.confirm_risky && !settings.keep_history);
+         assert!(!settings.mcp_enabled && !settings.private_mode);
+-        assert!(!settings.confirm_all);
++        assert!(settings.confirm_all);
+         assert!(settings.pause_on_input);
+     }
+ 
+@@ -1397,7 +1397,7 @@ mod tests {
+ 
+     #[test]
+     fn a_choice_to_be_asked_in_an_older_file_is_kept() {
+-        for (file, asks) in [(r#"{"confirmRisky":true}"#, true), (r#"{"confirmRisky":false}"#, false), ("{}", false)] {
++        for (file, asks) in [(r#"{"confirmRisky":true}"#, true), (r#"{"confirmRisky":false}"#, false), ("{}", true)] {
+             assert_eq!(serde_json::from_str::<Settings>(file).unwrap().confirm_risky, asks, "{file}");
+         }
+     }
