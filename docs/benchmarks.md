@@ -405,8 +405,10 @@ when the run did.
 In `runs.jsonl`, a run's `profile` has `model_calls`, each call's start and length, and the run has `driver_calls`, for the live tasks
 and the comparison demo: what each call to the driver did, such as an accessibility read, a screenshot or a click, and how long
 each action took. Both hold times and fixed words only. They are read from the run log and from the driver's own log
-(`~/.computer-use/logs`, or where `COMPUTER_USE_LOG_DIR` says). That log also holds the code and text of the screen, so it is not
-copied to the results. `driver_calls` is `null` when it could not be read. Close other copies of openSkydive first:
+(now count-only: the `driver-logs` folder of openSkydive's application data, or where `COMPUTER_USE_LOG_DIR` says;
+older versions used `~/.computer-use/logs`). The counted log holds no code or screen text, and is not copied to the
+results; `driver_calls` reads the fixed `methods` words that patch `0119` keeps. `driver_calls` is `null` when it
+could not be read. Close other copies of openSkydive first:
 their calls during a run would be counted too.
 To compare versions, draw their speed profile:
 `bridge/.venv/bin/python qa/release/speed_profile.py --out profile.html main=DIR fix=DIR2`. The first version is the one that

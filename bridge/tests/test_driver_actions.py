@@ -118,6 +118,14 @@ def test_the_drivers_log_is_read_where_the_driver_writes_it():
     assert driver_actions.log_folder({"COMPUTER_USE_LOG_DIR": "/logs"}) == Path("/logs")
 
 
+def test_a_count_only_log_names_the_methods_without_the_code(tmp_path):
+    """Patch 0119: no `code` in the journal; the fixed `methods` words still give `driver_calls`."""
+    calls = _read(tmp_path, _line(1.0, "execution_start", methods=["type_text", "click"]),
+                  _line(2.0, "execution_end", durationMs=1000.0, isError=False))
+    assert calls == [{"start_s": 1.0, "s": 1.0, "error": False, "does": ["type_text", "click"],
+                      "actions": []}]
+
+
 def test_a_poll_for_a_text_is_an_accessibility_read_that_the_model_is_not_shown(tmp_path):
     inspect = (_line(1.1, "command_start", method="inspect"),)
     calls = _read(tmp_path, _line(1.0, "execution_start", title="", code='app.read(until_text="SECRET")'),

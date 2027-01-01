@@ -87,7 +87,9 @@ on Windows.
 - The switch says what is missing.
 - Run logs are in `~/Library/Application Support/dev.thinkflowlab.openskydive/runs` on macOS, or
   `%APPDATA%\dev.thinkflowlab.openskydive\runs` on Windows: one file per task, never your words.
-- The driver's log is in `~/.computer-use/logs` (`%USERPROFILE%\.computer-use\logs` on Windows).
+- The driver's count-only log is in `%APPDATA%\dev.thinkflowlab.openskydive\driver-logs` on Windows
+  (macOS: `~/Library/Application Support/dev.thinkflowlab.openskydive/driver-logs`). Logs from older versions stay
+  in `~/.computer-use/logs` (`%USERPROFILE%\.computer-use\logs` on Windows) and are left untouched.
 - See also [Check your setup](setup-check.md).
 
 ## Cloud voice: the two local speech models

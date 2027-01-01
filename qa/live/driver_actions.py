@@ -1,6 +1,7 @@
 """What the driver did in one benchmark run and how long each action took, from the driver's own log.
 
-That log also holds the code of each call and text of the screen. Only times and the fixed words below leave this module.
+Since patch 0119 that log is count-only: no call code or text of the screen is in it, and the call's
+methods are read from the fixed words the driver kept. Only times and the fixed words below leave this module.
 """
 
 import ast
@@ -91,12 +92,13 @@ def _name(call: _Call, action: _Action | None, event: dict) -> None:
     """Names an action by what a later event says of it: the view that a read showed, or the input that was sent."""
     match event["kind"]:
         case "observation_captured" if action and action.kind in (UNSHOWN, POLL):
-            action.kind = VIEWS.get(event["scope"].rpartition(":")[2], action.kind)
+            action.kind = VIEWS.get(event.get("scope", "").rpartition(":")[2], action.kind)
         case "command_start" if call.actions:
             latest = next(reversed(call.actions.values()))  # a command does not name its action: they run one at a time
-            if event["method"] == "execute":
-                latest.kind = INPUTS.get(event["params"]["command"]["kind"], latest.kind)
-            elif event["method"] == "inspect" and latest.kind == UNSHOWN:
+            if event.get("method") == "execute":
+                if "params" in event:  # count-only logs have none; a malformed shape still costs the record
+                    latest.kind = INPUTS.get(event["params"]["command"]["kind"], latest.kind)
+            elif event.get("method") == "inspect" and latest.kind == UNSHOWN:
                 latest.kind = POLL
 
 
@@ -105,7 +107,8 @@ def _note(call: _Call, at: float, event: dict, ended: float) -> None:
     action = call.actions.get(event.get("operationId", ""))
     match event["kind"]:
         case "sdk_operation_start":
-            call.actions[event["operationId"]] = _Action(at, max(at, ended), kind=OPERATIONS.get(event["operationType"], OTHER))
+            call.actions[event["operationId"]] = _Action(
+                at, max(at, ended), kind=OPERATIONS.get(event.get("operationType"), OTHER))
         case "sdk_operation_end" if action:
             action.ended(event["durationMs"], event.get("status") != "ok")
         case "execution_end":
@@ -119,7 +122,8 @@ def _calls(path: Path, ended: float) -> Iterator[_Call]:
     for at, event in _events(path):
         number = event.get("executionId")
         if event["kind"] == "execution_start":
-            calls[number] = _Call(at, ended, does=methods(event["code"]))
+            # 0119 keeps only the fixed method names (no code); old logs still carry their code.
+            calls[number] = _Call(at, ended, does=event["methods"] if "methods" in event else methods(event["code"]))
         elif number in calls:
             _note(calls[number], at, event, ended)
     for call in calls.values():

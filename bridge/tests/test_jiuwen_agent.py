@@ -6,6 +6,7 @@ import time
 import pytest
 
 from openskydive_bridge import __main__ as bridge_main
+from openskydive_bridge import jiuwen_agent
 from openskydive_bridge.gate import is_input
 from openskydive_bridge.jiuwen_agent import STEERED_NOTE, JiuwenAgent, area_possible, chosen, driver_env, with_driver_env
 from openskydive_bridge.openjiuwen_shapes import AgentFailed
@@ -1236,8 +1237,23 @@ def test_the_cursor_setting_goes_into_the_drivers_launch_environment_and_keeps_t
     config = Config()
     assert with_driver_env(config, {}) is config
     changed = with_driver_env(config, {"COMPUTER_USE_POINTER": "0"})
-    assert changed.mcp == Mcp("python", {"COMPUTER_USE_X": "1", "COMPUTER_USE_POINTER": "0"})
+    assert changed.mcp == Mcp("python", {"COMPUTER_USE_X": "1", "COMPUTER_USE_POINTER": "0",
+                                         **jiuwen_agent.counts_log_env()})
     assert changed.pause_on_user_input is False and config.mcp is None
+
+
+def test_the_driver_journal_is_count_only_in_a_private_folder_of_our_own(monkeypatch, tmp_path):
+    """F-02: no plain-text driver journal in the user's home, and no full/unsafe mode to ask for."""
+    from openskydive_bridge.app_link import APP_ID
+
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    env = jiuwen_agent.counts_log_env(platform="win32", home=tmp_path / "home")
+    assert env[jiuwen_agent.LOG_MODE] == "counts"
+    assert env[jiuwen_agent.LOG_DIR] == str(tmp_path / APP_ID / "driver-logs")
+    assert ".computer-use" not in env[jiuwen_agent.LOG_DIR]
+    assert not (tmp_path / APP_ID / "driver-logs").exists()  # the bridge names it; the driver creates it
+    assert jiuwen_agent.COUNTS == "counts"
+    assert not any(name.startswith("FULL") or name.startswith("UNSAFE") for name in vars(jiuwen_agent))
 
 
 def test_the_agents_own_configuration_launches_the_driver_without_the_cursor_where_the_area_mode_can_run(

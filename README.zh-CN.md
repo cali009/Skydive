@@ -489,7 +489,7 @@ flowchart TB
 - **GitHub**：开启 **Check for updates**（默认关闭）后，应用启动时和之后每天会收到一次请求，用来检查更新；你点击 **Check now** 时也会收到一次。每天的检查可以再次关掉。只有在你点击 **Install and restart** 或 **Download** 时才会下载新版本。
 - **你的密钥**只会发送给它所属的服务商，或你设置的网关（[models](docs/models.md)）。
 
-**智能体输入的文字会以明文保存在你的电脑上，包括密码。** computer-use 驱动会把它写到你的用户文件夹下的 `.computer-use/logs`，在 Private mode 下也一样。这份日志还保存每一步的代码，以及智能体从你的窗口读到的标题和文字。openSkydive 没有关闭它的设置，这些文件会一直保留，直到你删除它们。
+**智能体输入的文字不会写进驱动日志。** computer-use 驱动的日志默认只记数量（补丁 `0119`）：只有固定词、标识、计数和时长，没有输入文字、密码、步骤代码、窗口标题或屏幕文字，并有大小、时间和权限限制；没有完整/不安全日志模式。旧版本写下的日志仍在你的用户文件夹下的 `.computer-use/logs`（Windows 为 `%USERPROFILE%\.computer-use\logs`）：openSkydive 不读取、不修改也不删除它们；如需清除，请退出 openSkydive 后自行删除该文件夹中的文件。新日志的位置见[隐私详情](docs/privacy.md#files-openSkydive-keeps-on-your-computer)。
 
 [隐私详情](docs/privacy.md)对以上各项和 openSkydive 保存的其他文件有更多说明。
 

@@ -18,13 +18,16 @@ This page describes what openSkydive sends, to whom, and what it keeps on your c
   running and installed apps go to the model with the error, so that it can use the right one. On Windows openSkydive reads
   the installed apps' names from the Start menu's list of apps for that error: names, not paths, at most about
   6000 characters, and it writes that list to no file (only `OPENSKYDIVE_BRAIN_TRACE`, a debugging switch described below, can put it in one). A name
-  the model then uses in a step or an answer goes where every step and answer goes: the driver's log, the history, and
-  the voice that reads the answer out. On Windows, after each action that can open something (a named action
-  or a double click), the names of at most three other apps that newly show a window go to the model with the result, each
-  with up to two of its window titles (which can be titles of windows it already had open), so that it does not open the same file again. That line is also in the driver's own log, described below. In Private mode none of these names are read or sent.
+  the model then uses in a step or an answer goes where every step and answer goes: the count-only driver log
+  (which keeps fixed words and counts, not the name), the history, and the voice that reads the answer out. On Windows,
+  after each action that can open something (a named action or a double click), the names of at most three other apps
+  that newly show a window go to the model with the result, each with up to two of its window titles (which can be titles
+  of windows it already had open), so that it does not open the same file again. That line is not in the driver's own log,
+  described below. In Private mode none of these names are read or sent.
   On Windows openSkydive
   also lists the running apps when you open its bar, before you ask for anything, so that your task starts sooner. That list has the apps' names, app and process identifiers, and how many windows each has, but no window titles. It is not sent
-  anywhere, and the driver's own log, described below, keeps it. Private mode, a pause and a running task turn it off. When a step is refused because its window was not read, or its element
+  anywhere, and the driver's own count-only log, described below, keeps only fixed words and counts about it.
+  Private mode, a pause and a running task turn it off. When a step is refused because its window was not read, or its element
   numbers are old, openSkydive reads that window again and its accessibility text goes to the model with the error. With Cloud voice, a closed app that a
   spoken request in Act mode names may be opened and read before the model is asked (`OPENSKYDIVE_OPEN_FIRST=0` turns this off).
   On Windows that can also be a folder of yours or a Settings page: the names it shows, such as those of your files, go to the
@@ -122,8 +125,10 @@ This page describes what openSkydive sends, to whom, and what it keeps on your c
   ([when](using.md#normal-and-safe-mode)). Said with Cloud voice on, it goes as sound to the voice provider. Said or
   typed, it goes to the task model's provider, with your request, with the code of the step that types it, and again
   with later requests in the same conversation. On your computer it stays in plain text in the history, unless that is
-  off or the task ran in Private mode, and in the computer-use driver's own log, in Private mode too. Both are
-  described below. In what the bridge prints while it runs (its standard error), a password that openSkydive
+  off or the task ran in Private mode. The computer-use driver's own log is now count-only by default: no typed
+  text, code, title or result is written to it, in Private mode or any other mode. Both are described below.
+  Logs written by older versions are untouched (see below). In what the bridge prints while it runs (its standard
+  error), a password that openSkydive
   recognises in your words is replaced by `[redacted]`, and for this it is kept in memory until the bridge ends. To
   keep it out of all of these, do not give it: type it yourself.
 - **My language**, when you pick one in Settings → Appearance, goes only to providers you already use: its name with
@@ -382,30 +387,40 @@ openSkydive's own files are in its application data, a folder named `dev.thinkfl
 - **Run logs** of the agent stay on your computer: one JSONL file per task, kept 7 days (at most 2000), in the `runs` folder of
   openSkydive's application data (`~/Library/Application Support/dev.thinkflowlab.openskydive/runs` on macOS). They hold timings, step kinds, what paused or resumed the task (your mouse or keyboard, a button, your voice), the kind of a failed step's error (one of a few fixed words, not its text), how a step that would close a window and was not run is written and why its question could not name the one window (fixed words, no title and no app), the model's id, token counts, generation ids and how many installed apps were found, but not the names of those apps, your task, window titles, trees or code; typed
   text only by its length. `OPENSKYDIVE_RUN_LOGS=off` turns them off, and a folder name there moves them.
-- **The driver's own log** is a second log, kept apart from the run logs, and it also stays on your computer. The
-  computer-use driver writes one JSONL file per session to `.computer-use/logs` in your user folder
-  (`~/.computer-use/logs`; on Windows `%USERPROFILE%\.computer-use\logs`). It holds the code of every step. It also holds what some
-  fields said just before and just after the agent typed into them (the next entry says which). On Windows, with
-  Cloud voice on, it also gets a "Get ready" entry with its time when you start to speak and no task runs, even if no task follows; that entry holds nothing you said.
-  If you speak or open the bar while openSkydive is still starting, that entry follows as soon as the driver runs, unless you
-  chose Private mode or paused by then. A task given in that time gets one too.
-  On Windows it gets the same entry when you open the bar and no task runs, with voice on or off; that one also holds that list of the running apps, without window titles. Text
-  the agent types is part of that code and is kept in plain text, a password or a private message included. It
-  also holds the titles and text the agent read from your windows, up to two window titles of each running app when Cloud voice calls an order for an app or a window vague
-  (they are compared with your words on your computer, and this look sends them nowhere; not in Private mode, and not on Linux), the names and window titles of other apps that newly showed a window on Windows, and the names of the apps it listed (on macOS and
-  Linux the installed ones too; on Windows, of the installed ones, those found when it looked up an app that a spoken request names). It holds no pictures. Private mode does not
-  turn it off, and openSkydive has no setting for it. On macOS and Linux other users of the computer cannot read
-  the files: the driver creates the folder with mode `0700` and each file with mode `0600`. On Windows they have
-  the access rights of your user folder. The driver never deletes these files and sets no limit on their number
-  or size, which can reach many gigabytes, and uninstalling openSkydive leaves them. To remove them, quit openSkydive and delete the files in
-  that folder.
+- **The driver's own log** is a second log, kept apart from the run logs, and it also stays on your computer.
+  Since patch `0119` it is **count-only by default and there is no full or unsafe logging mode**: one JSONL file per
+  session holds only fixed words, ids, counts and durations (kinds, method names, timings, lengths and byte counts),
+  so no step code, typed text, password, private message, window title, field content, tree, picture, observation
+  result, exception message or stderr text is written to it. Errors, worker crashes/restarts and debug output are
+  covered by a bounded exception name, frame count and byte counts. A kind outside the allow-list gets no line; a
+  value outside the fixed vocabulary, a cap that cannot be enforced or a permission failure makes the driver write no
+  log at all (it fails closed). `COMPUTER_USE_LOG_MODE=counts` is the default; `off` creates nothing.
+  New logs go in the `driver-logs` folder of openSkydive's application data: on Windows
+  `%APPDATA%\dev.thinkflowlab.openskydive\driver-logs`, on macOS
+  `~/Library/Application Support/dev.thinkflowlab.openskydive/driver-logs`, and on Linux
+  `~/.local/share/dev.thinkflowlab.openskydive/driver-logs` (or where `COMPUTER_USE_LOG_DIR` says). They are capped
+  at 16 KiB per line, 8 MiB per file before rotation, 64 MiB per folder, 500 files and 7 days, and only files with
+  this policy's own name are pruned, oldest first. On Windows the folder gets a protected DACL with inheritance
+  removed, only your user and SYSTEM, inherited by new files; on macOS and Linux the folder is `0700` and each file
+  `0600`. The `runs` folder beside it has the [run logs](#files-openSkydive-keeps-on-your-computer) described above.
+- **Logs from older versions are left as they are**: `.computer-use/logs` in your user folder
+  (`~/.computer-use/logs`; on Windows `%USERPROFILE%\.computer-use\logs`). Those files can hold step code,
+  window titles and text read from your windows, and text the agent typed in plain text, a password or a private
+  message included. openSkydive does not read, change, delete or prune them, and the uninstaller leaves them; the
+  caps and permissions above apply only to the new folder. To remove them, quit openSkydive and delete the files in
+  `~/.computer-use/logs` (Windows: `%USERPROFILE%\.computer-use\logs`) yourself. On Windows they have the access
+  rights of your user folder; on macOS and Linux the driver made the folder `0700` and the files `0600`. Before this
+  fix Private mode did not turn that log off and openSkydive had no setting for it. This is also stated in the
+  release notes for the version that carries `0119`.
 - **What a text field said before the agent typed into it** is kept in memory, so that “undo that” can put it back. For
   this, openSkydive reads the field once more just before the typing and again after it.
   - It reads only a field that it was shown, each time it still remembers, as empty or with one short line (the field's line, with its name, has under 200
     characters). A larger text area or a document is read only while it is empty.
   - It does not read a field with several lines or a longer text, one whose text it was not shown whole, one marked as a password field,
     or one named like one.
-  - The driver's own log above gets the text again with each of these reads (up to five for one typing step), up to 4,096 characters each time, and the driver never deletes that log. “Undo that”
+  - The count-only driver log above gets no text from these reads, only counts; older plain-text logs in
+    `~/.computer-use/logs` (Windows `%USERPROFILE%\.computer-use\logs`) may still hold it, up to 4,096 characters
+    per read, and are left untouched. “Undo that”
     reads the fields with the same name in that app and types the old text, and the log gets these texts too. Neither the model nor the run logs get them.
   - In memory it keeps at most 50 fields of your last request, with the old and the new text, the field's name, the app and the window
     title, and the titles of the other steps. It forgets a text once it is put back, and all of it when you make the next request that may act (a command that needs no model, such as “next tab”, does not count), when you turn Private mode on

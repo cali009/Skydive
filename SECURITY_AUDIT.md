@@ -24,7 +24,7 @@ only files added/changed by this task are `SECURITY_AUDIT.md` and `HANDOFF.md`.
 | ID | Status | Severity | Area | Finding |
 | --- | --- | --- | --- | --- |
 | F-01 | Confirmed | **High** | Settings / all areas | An older install's saved `settings.json` keeps the risky old values; no migration exists |
-| F-02 | Confirmed | **High** | Logs | The computer-use driver's own log keeps step code, typed text and passwords in plain text, with no size limit and no off switch |
+| F-02 | Confirmed | **High** | Logs | Was: the computer-use driver's own log kept step code, typed text and passwords in plain text, with no size limit and no off switch. Fixed by patch `0119` (count-only by default, capped, permission-checked, fail closed) |
 | F-03 | Confirmed | **Medium** | Logs / providers | `history.jsonl` keeps the full request and summary in plain text when History is on |
 | F-04 | Confirmed | **Medium** | Providers / keys | The custom-server address has no scheme/host checks (unlike the gateway path): key + screenshots can go over plain HTTP to any host |
 | F-05 | Confirmed | **Medium** | MCP | `mcp.json` on Windows gets inherited ACLs, and `OPENSKYDIVE_MCP_FILE` can move the token to an arbitrary folder |
@@ -103,7 +103,7 @@ named in `docs/privacy.md` per `AGENTS.md`.
 
 ---
 
-## F-02 — The driver's own log is plaintext, unbounded and has no off switch — **Confirmed, High**
+## F-02 — The driver's own log is plaintext, unbounded and has no off switch — **Confirmed High, fixed by `0119`**
 
 Evidence: `docs/privacy.md:385-401` (project's own description), `docs/privacy.md:121-128` (a password given in
 a request reaches the task model, history, and this log "in Private mode too"), `docs/privacy.md:402-413`
@@ -124,13 +124,33 @@ macOS/Linux the folder is `0700` and files `0600`.
 running as the same user, by backups/Cloud sync of the user folder, and by anyone who later gets the disk.
 Not an outbound leak by itself (unlike F-03/F-04), but the largest at-rest exposure.
 
-**Proposed fixes:** (a) a first-party setting/bridge-side patch that redacts or omits step code and field text
+**Proposed fixes (as designed):** (a) a first-party setting/bridge-side patch that redacts or omits step code and field text
 in this log (the patch series in `scripts/computer-use-patches/` is the existing mechanism, and must not
 weaken `gate.py`/`arbiter.py`/`hands_off.py`/`scope.py`); (b) retention + size cap and a "delete logs"
 action; (c) on Windows set an explicit user-only DACL on the folder and files; (d) until then, make the
 existing "do not give it: type it yourself" advice (`docs/privacy.md:128`) prominent at the point where a
 user might paste a password, and mention the log in the README's privacy summary if the summary stops being
 true.
+
+**Implemented (F-02):** `scripts/computer-use-patches/0119-count-only-driver-journal.patch` changes only
+`interface_adapter/mcp/diagnostics.py` of the pinned driver (plus the driver's own regression tests):
+`COMPUTER_USE_LOG_MODE=counts` is the default, `off` creates nothing, and no full/unsafe mode is shipped.
+An allow-list at `_record`, `record_pipeline`, `record_observation` and `flush` keeps fixed words, ids,
+counts and durations; code, titles, content, results, params, presentation, observed, free reasons,
+exception messages, stderr frames and encoded observation bytes are dropped. Errors, crashes and debug
+output get a bounded exception name, frame count and byte counts. Any sanitizer, cap or permission
+failure writes no log. New logs: 16 KiB/line, 8 MiB rotation, 64 MiB folder, 500 files, 7 days,
+own-name pruning, protected Windows DACL (`icacls`, current user + SYSTEM, no inheritance), POSIX
+`0700`/`0600`. The bridge (`bridge/openskydive_bridge/jiuwen_agent.py` `counts_log_env` /
+`with_driver_env`) names the new folder `%APPDATA%\dev.thinkflowlab.openskydive\driver-logs` and sets
+`counts`; `qa/live/driver_actions.py` reads the fixed `methods` words. No dependency or workflow
+change. Fake-secret tests run on Windows and Linux CI; the list of outputs they cannot cover is in
+`docs/release-notes-f02.md`.
+
+**Old logs are untouched, unread and undeleted**: `~/.computer-use/logs` (Windows
+`%USERPROFILE%\.computer-use\logs`). Their location and manual removal are in
+`docs/privacy.md`, `docs/release-notes-f02.md` and the READMEs; the uninstaller is unchanged. The
+upstream issue is drafted in `F02_DESIGN.md` and the patch note, and has not been posted.
 
 ---
 

@@ -295,6 +295,10 @@ Each patch's note says what it does in full. In short:
 - `0118-fail-a-call-whose-shortcut-was-not-sent.patch`: a refused or uncertain shortcut fails the call, also when its code
   caught the error and whatever it did afterwards. The error names what was sent and what was not. On Windows a shortcut that
   Word would answer and drop is refused. Needs 0009, 0071, 0088 and 0117.
+- `0119-count-only-driver-journal.patch`: the driver's execution journal keeps only fixed words, ids, counts and
+  durations; there is no full/unsafe logging mode. New logs are capped, rotated and given a protected Windows DACL,
+  and a sanitizer, cap or permission failure writes no log. Older logs in `~/.computer-use/logs` are untouched and
+  their location is in `docs/privacy.md` and the release notes. The bridge names the new folder.
 
 ## Adding a patch
 

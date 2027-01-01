@@ -25,7 +25,9 @@ are in rails that are tested with stand-ins.
 
 import asyncio
 import logging
+import os
 import sys
+from pathlib import Path
 from typing import Any, Callable
 
 from .agent_choice import AGENT_VARIABLE, CHOICE, CLASSIC, DEFAULT_CHOICES, chosen  # noqa: F401 - used by __main__ and tests
@@ -73,6 +75,21 @@ AUTHORIZER_PARTS = ("revoke", "revoke_all", "user_moved", "hands_busy", "hands_f
 
 
 POINTER = "COMPUTER_USE_POINTER"  # the driver's switch for its agent cursor (SHOW-02), read once when it starts
+LOG_MODE = "COMPUTER_USE_LOG_MODE"  # the count-only driver journal of patch 0119 (F-02)
+LOG_DIR = "COMPUTER_USE_LOG_DIR"
+COUNTS = "counts"  # the only shipped mode: there is no full/unsafe logging mode
+
+
+def counts_log_env(platform: str = sys.platform, home=None) -> dict[str, str]:
+    """Where the driver's count-only journal goes: a private folder beside what the app writes for the bridge.
+
+    The driver used to put plain-text journals in ``~/.computer-use/logs`` (F-02). Those older logs are
+    left exactly as they are, unread; only the new folder is capped and pruned, by the patch. Nothing here
+    creates the folder: the driver does, with its own protected permissions, and writes no log if it cannot.
+    """
+    from .app_link import mcp_file
+
+    return {LOG_MODE: COUNTS, LOG_DIR: str(mcp_file(os.environ, platform, home or Path.home()).parent / "driver-logs")}
 
 
 def driver_env(env, area_possible: bool) -> dict[str, str]:
@@ -98,7 +115,7 @@ def with_driver_env(config, extra: dict[str, str]):
     import dataclasses
 
     mcp = config.mcp_config()
-    return dataclasses.replace(config, mcp=dataclasses.replace(mcp, env={**mcp.env, **extra}))
+    return dataclasses.replace(config, mcp=dataclasses.replace(mcp, env={**mcp.env, **extra, **counts_log_env()}))
 
 
 def area_possible(env, system: str | None = None) -> bool:

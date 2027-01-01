@@ -1,14 +1,14 @@
 # HANDOFF — openSkydive Windows safety work
 
 ## Status: Tasks 1, 2, 2b, 3, Option A and Task 4 (report only) done and pushed;
-**F-01 accepted; F-02 design proposed (report only), STOPPING FOR REVIEW**. Full
+**F-01 accepted; F-02 design approved and implemented (patch `0119`), STOPPING FOR REVIEW**. Full
 dependency findings, tool commands and versions are in `DEPENDENCY_AUDIT.md`; the
 Windows failure baseline, merge gate and `_read_within` design are in this file
 (§ Task 4) and in that report's "Handoff" section. F-01 is implemented in
 `36729ee` + `164d4b4`, with Windows CI run
 https://github.com/cali009/Skydive/actions/runs/53189082823 and the
-baseline-aware merge gate applied below. The F-02 design is in `F02_DESIGN.md`:
-no code was changed. F-04 and Tasks 5/6 not started.
+baseline-aware merge gate applied below. The F-02 design is in `F02_DESIGN.md`;
+the implementation is § F-02 implementation below. F-04 and Tasks 5/6 not started.
 
 The user supplied the full task definitions in chat (there is no issue or file for
 them). Work proceeds in order with a review stop after each: 2b → 3 → 4 → 5 → 6.
@@ -588,6 +588,64 @@ notices on a real older install, no installed-binary or installer run, no merge,
 release or force-push, no F-02 design/fix, F-04 fix, or Tasks 5/6. Rust checks
 were verified only through the Windows CI run above. `CLAUDE_REPORT.md` was
 regenerated for this step.
+
+## F-02 implementation — DONE (approved design), STOPPING FOR REVIEW
+
+The user approved `F02_DESIGN.md` with conditions: counts mode by default and **no
+full/unsafe logging mode**; the `0119` driver patch plus a small bridge change;
+fail closed (sanitizing, caps or permissions fail → no log); do not read, change
+or delete existing logs but show their location in the docs and release notes;
+run fake-secret tests on Windows CI and list any output that could not be tested;
+draft the upstream issue but do not post it; no dependency or workflow changes
+(ask if either becomes necessary); apply the merge gate, push, give the commit
+hash and run URL, then stop. The corrupt-settings notice fix and F-04 are
+separate tasks after review.
+
+What landed in this commit:
+
+- `scripts/computer-use-patches/0119-count-only-driver-journal.patch`: only the
+  pinned driver's `interface_adapter/mcp/diagnostics.py` and its own test files.
+  `COMPUTER_USE_LOG_MODE=counts` by default, `off` creates nothing, no
+  full/unsafe mode. Allow-list at `_record`, `record_pipeline`,
+  `record_observation`, `flush`: fixed words/ids/counts/durations; code, titles,
+  content, results, params, presentation, observed, free reasons, exception
+  messages, stderr frames and encoded observation bytes dropped; derived
+  `code_len`, `title_len`, `methods`, `text_len`, `image_bytes`, `block_count`,
+  `resultBytes`, `stderrCause`, `stderrFrameCount`. Errors, crashes/restarts and
+  debug covered; unknown kinds get no line; non-fixed values fail closed. Caps
+  16 KiB/line, 8 MiB rotate, 64 MiB folder, 500 files, 7 days, own-name pruning;
+  protected Windows DACL via `icacls`/`whoami` (current user + SYSTEM, no
+  inheritance), POSIX `0700`/`0600`; any cap, permission or sanitizer failure
+  sets an error-kind name and disables the journal.
+- Bridge: `bridge/openskydive_bridge/jiuwen_agent.py` `counts_log_env()` /
+  `with_driver_env()` set `COMPUTER_USE_LOG_MODE=counts` and
+  `COMPUTER_USE_LOG_DIR` to `<app data>/dev.thinkflowlab.openskydive/driver-logs`
+  (Windows `%APPDATA%\dev.thinkflowlab.openskydive\driver-logs`).
+  `qa/live/driver_actions.py` reads fixed `methods` words instead of code.
+  Bridge tests updated/added.
+- Docs and release notes: `docs/privacy.md` (new folder named per `AGENTS.md`,
+  legacy folder location and manual removal), `README.md`, `README.zh-CN.md`,
+  `docs/benchmarks.md`, `docs/live-voice.md`, `SECURITY_AUDIT.md` (F-02 fixed),
+  `docs/release-notes-f02.md` (draft release text with legacy log location and
+  the list of outputs the fake-secret tests could not cover). The release job's
+  generated `notes.md` in `.github/workflows/build.yml` was **not** changed;
+  no dependency or workflow change.
+- Patch series upkeep required by `scripts/computer-use-patches/README.md`:
+  `SETUP_VERSION` 97 → 98 in `scripts/start.sh`, an `UPGRADING.md` row, a
+  README bullet, and the patch note with `Driver commit`, `Upstream: TODO` and
+  `Remove when`. `scripts/ci_patch_tests.py` auto-discovers the new test files
+  (85 files), so the `driver-patches` job runs the fake-secret tests on Windows
+  and Linux without a workflow edit. The upstream issue is drafted in the patch
+  note and `F02_DESIGN.md`; **not posted**.
+
+Local checks: 59 driver tests + 2 subtests (including
+`tests/unit_tests/test_journal_counts.py`: a fake secret through the real worker,
+every file and captured console output searched), 18 `test_driver_actions.py`,
+23 `test_computer_use_patches.py` (patch applies twice to the pinned commit),
+15 `test_ci_*.py`, 236 `scripts/tests` with the 21 known `cargo`-missing errors.
+Local Python is 3.11, so the whole bridge suite cannot be collected here; the
+Windows 3.12 CI run is the evidence. No existing log was read, changed or
+deleted. The corrupt-settings notice fix and F-04 were not done.
 
 ## F-02 — design proposal only: DONE (report only), STOPPING FOR REVIEW
 

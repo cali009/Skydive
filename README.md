@@ -564,10 +564,12 @@ fully on the Mac.
 - **GitHub** gets one request at launch and once a day, to check for updates, once you turn **Check for updates** on (off by default), and one when you click **Check now**. You can turn the daily check off again. A new version is downloaded only when you click **Install and restart** or **Download**.
 - **Your keys** go only to the provider they belong to, or to the gateway you set ([models](docs/models.md)).
 
-**Text the agent types is kept on your computer in plain text, passwords included.** The computer-use driver writes it to
-`.computer-use/logs` in your user folder, in Private mode too. The log also keeps the code of every step, and the titles
-and text the agent read from your windows. openSkydive has no setting to turn it off, and the files stay until you
-delete them.
+**Text the agent types is kept out of the driver's log.** The computer-use driver's journal is count-only by default
+(patch `0119`): fixed words, ids, counts and durations only, no typed text, passwords, step code, window titles or
+screen text, with size and age caps and safe permissions. There is no full/unsafe logging mode. Logs written by older
+versions stay at `.computer-use/logs` in your user folder (Windows `%USERPROFILE%\.computer-use\logs`): openSkydive
+does not read, change or delete them; quit openSkydive and delete that folder's files yourself if you want them gone.
+[Privacy in detail](docs/privacy.md#files-openSkydive-keeps-on-your-computer) says where the new logs go.
 
 [Privacy in detail](docs/privacy.md) has more on each of these, and on the other files openSkydive keeps.
 
