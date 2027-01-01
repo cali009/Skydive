@@ -1102,7 +1102,9 @@
       "privateMode": "{model} is off in Private mode.",
       "notOnLinux": "{model} is not available on Linux yet.",
       "qwenNeeds": "Qwen Omni needs {variables} set in your shell.",
-      "streamingNeeds": "Streaming needs a Gemini API key."
+      "streamingNeeds": "Streaming needs a Gemini API key.",
+      "saferDefaults": "Settings from an older install were made safer: asking before risky steps and before every click is on; voice approvals, History and the daily update check are off. Your other choices are kept. This happens once; you can change any of it under Privacy and safety.",
+      "saferDefaultsBlocked": "openSkydive could not make the older install's settings safer ({error}). settings.json was left as it was, and no task will start until it can be read and saved. Give your account access to the file and its folder, then start openSkydive again."
     },
     "unread": {
       "place": "line {line}, column {column}",

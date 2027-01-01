@@ -152,6 +152,17 @@ impl SavedModel {
 
 const UNNAMED_ENTRY: &str = "unnamedEntryAddress";
 const LAST_VERSION: &str = "lastVersion";
+/// Records the version whose one-time migration set the five safer choices in an older install's file. Its presence
+/// (not its value) says the migration ran, so a later choice of the person's is never migrated again.
+const SAFETY_DEFAULTS_AT: &str = "safetyDefaultsAt";
+/// The five safety choices a one-time migration sets, and the safe value of each.
+const SAFER_DEFAULTS: [(&str, bool); 5] = [
+    ("confirmRisky", true),
+    ("confirmAll", true),
+    ("voiceApprovals", false),
+    ("keepHistory", false),
+    ("checkUpdates", false),
+];
 /// What a person's use leaves beside the settings. On a Mac v0.3.2 writes the settings only once one is changed.
 const LEFT_BY_USE: [&str; 3] = ["history.jsonl", "bar-spot.json", "mascot-spot.json"];
 
@@ -232,6 +243,9 @@ pub struct Settings {
     pub setup_seen: bool,
     /// The version that last started (`FileStore::note_version`), for the notice after an update.
     pub last_version: Option<String>,
+    /// The version whose one-time migration brought an older install up to the safer defaults. Kept on every save so
+    /// choices made after it are never migrated again (`FileStore::migrate_safer_defaults`).
+    pub safety_defaults_at: Option<String>,
 }
 
 /// A choice this version does not know (a file from a newer one) reads as the default, and the rest of the
@@ -283,6 +297,8 @@ const UNREADABLE_COPY: &str = "settings-unreadable.json";
 pub struct FileStore {
     path: PathBuf,
     known: Mutex<Known>,
+    /// A test's write that fails before anything is replaced; only the unit tests set it.
+    fail_write: std::sync::atomic::AtomicBool,
 }
 
 /// What the app remembers of the file while it runs.
@@ -297,6 +313,11 @@ struct Known {
     was_wrong: bool,
     /// Where the file was wrong, until the person is told.
     untold: Option<Said>,
+    /// A one-time migration could not read or write the file: no choice in it is put into force, and the agent is
+    /// held until the app starts again.
+    blocked: bool,
+    /// What the bar has yet to say once about a one-time change, or about why the agent is held.
+    announcement: Option<Said>,
 }
 
 enum Parsed {
@@ -307,7 +328,11 @@ enum Parsed {
 
 impl FileStore {
     pub fn new(path: PathBuf) -> Self {
-        Self { path, known: Mutex::default() }
+        Self {
+            path,
+            known: Mutex::default(),
+            fail_write: std::sync::atomic::AtomicBool::new(false),
+        }
     }
 }
 
@@ -349,6 +374,7 @@ impl Default for Settings {
             check_updates: false,
             setup_seen: false,
             last_version: None,
+            safety_defaults_at: None,
         }
     }
 }
@@ -423,6 +449,7 @@ impl Settings {
             voice_chat_model: before.voice_chat_model.clone(),
             voice_pictures: before.voice_pictures.clone(),
             last_version: before.last_version.clone(),
+            safety_defaults_at: before.safety_defaults_at.clone(),
             ..self
         }
     }
@@ -702,6 +729,9 @@ impl FileStore {
 
     /// The one way anything is written to the settings file.
     fn write(&self, content: &impl Serialize) -> io::Result<Vec<u8>> {
+        if self.fail_write.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(io::Error::other("openSkydive test: settings.json cannot be written"));
+        }
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -748,6 +778,62 @@ impl FileStore {
         }
     }
 
+    /// One-time migration of the five safety choices in a file from before the safer defaults. Every other value in the
+    /// file is kept as written, including keys this version does not know. The version that migrated it is noted so the
+    /// choices a person makes later are never overwritten. Returns whether any of the five choices actually changed.
+    /// A file that cannot be read or written is left exactly as it was, and the error is reported to the caller.
+    pub fn migrate_safer_defaults(&self, running: &str) -> io::Result<bool> {
+        let read = self.fields()?;
+        let Some(mut fields) = read else { return Ok(false) }; // a new installation has no file to migrate
+        if fields.contains_key(SAFETY_DEFAULTS_AT) {
+            return Ok(false); // it ran before: what is in the file now is the person's own choice
+        }
+        let changed = SAFER_DEFAULTS.iter().any(|(name, safe)| {
+            fields.get(*name).is_some_and(|value| value != &serde_json::Value::from(*safe))
+        });
+        for (name, safe) in SAFER_DEFAULTS {
+            fields.insert(name.into(), safe.into());
+        }
+        fields.insert(SAFETY_DEFAULTS_AT.into(), running.into());
+        self.write(&fields)?;
+        // The migrated file is the one this start last wrote: the next save needs no "unreadable" copy of it.
+        let _ = self.load();
+        Ok(changed)
+    }
+
+    /// Called once as the app starts: migrates an older file, prepares the notice of what changed, and on any read or
+    /// write failure holds the agent so no task can run with the old unsafe choices. The file is never destroyed.
+    pub fn ensure_safer_defaults(&self, running: &str) {
+        match self.migrate_safer_defaults(running) {
+            Ok(true) => self.announce(said!("core.settings.saferDefaults")),
+            Ok(false) => {}
+            Err(error) => {
+                eprintln!("openSkydive: could not apply the safer defaults to settings.json: {error}");
+                let mut known = self.known.lock().unwrap();
+                known.blocked = true;
+                known.instead = Some(Settings::careful());
+                known.was_wrong = true;
+                known.announcement = Some(said!("core.settings.saferDefaultsBlocked", error = error.to_string()));
+            }
+        }
+    }
+
+    /// What the bar has yet to say once: the one-time change to the safety choices (or why none could be made),
+    /// otherwise what it says about a file that could not be read in full.
+    pub fn untold_notice(&self) -> Option<Said> {
+        let announcement = self.known.lock().unwrap().announcement.take();
+        announcement.or_else(|| self.untold_problem())
+    }
+
+    /// Whether a failed migration holds the agent: `start_bridge` starts nothing while it does.
+    pub fn holds_agent(&self) -> bool {
+        self.known.lock().unwrap().blocked
+    }
+
+    fn announce(&self, notice: Said) {
+        self.known.lock().unwrap().announcement = Some(notice);
+    }
+
     /// Notes the version that starts now, and says whether it is newer than the one that started before. Settings that
     /// name none are from an earlier version, and without settings or signs of use this is a new installation. A version
     /// that cannot be noted is not told as newer: it would be again at each start.
@@ -787,8 +873,13 @@ impl FileStore {
 impl SettingsStore for FileStore {
     /// A file that cannot be read, or was deleted while the app runs, changes no choice.
     fn load(&self) -> Settings {
-        let read = fs::read(&self.path);
         let known = &mut *self.known.lock().unwrap();
+        if known.blocked {
+            // A one-time migration failed: the careful choices stand in until the app starts again. Nothing in the
+            // file, old unsafe choices included, is put into force or saved over.
+            return known.instead.get_or_insert_with(Settings::careful).clone();
+        }
+        let read = fs::read(&self.path);
         let (readable, place) = match read {
             Ok(bytes) => match parse(&bytes) {
                 Parsed::Whole(settings) => {
@@ -815,6 +906,9 @@ impl SettingsStore for FileStore {
     /// Saves, and keeps a copy of a file that was wrong since the last save, or is not as this app last read or wrote it.
     fn save(&self, settings: &Settings) -> io::Result<()> {
         let mut known = self.known.lock().unwrap();
+        if known.blocked {
+            return Err(io::Error::other("openSkydive: the safer defaults could not be applied to settings.json"));
+        }
         match fs::read(&self.path) {
             Ok(bytes) if known.was_wrong || bytes != known.bytes => self.keep_copy(&bytes)?,
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
@@ -824,6 +918,7 @@ impl SettingsStore for FileStore {
             good: Some(settings.clone()),
             bytes: self.write(settings)?,
             untold: known.untold.take(),
+            announcement: known.announcement.take(), // a save before the bar opens does not lose the notice
             ..Known::default()
         };
         Ok(())
@@ -2361,5 +2456,177 @@ mod tests {
         store.save(&Settings::default()).unwrap();
         let text = fs::read_to_string(&store.path).unwrap().to_lowercase();
         assert!(!text.contains("key"), "{text}");
+    }
+
+    // ---- the one-time migration of the safer defaults -------------------------------------------------------
+
+    /// A full file from an older install: the five unsafe choices, and other choices that must survive.
+    const OLD: &str = r#"{"model":{"provider":"ollama","model":"m1"},"confirmRisky":false,"confirmAll":false,"voiceApprovals":true,"keepHistory":true,"checkUpdates":true,"pauseOnInput":false,"shortcuts":{"toggle":"K1"},"lastVersion":"0.3.2","fromANewerVersion":7}"#;
+
+    fn old_file(store: &FileStore) {
+        fs::create_dir_all(store.path.parent().unwrap()).unwrap();
+        fs::write(&store.path, OLD).unwrap();
+    }
+
+    fn fields(store: &FileStore) -> Fields {
+        serde_json::from_slice(json_in(&fs::read(&store.path).unwrap())).unwrap()
+    }
+
+    /// The version that migration noted in the file; none while it has not run.
+    fn marked(store: &FileStore) -> Option<String> {
+        fields(store).get(SAFETY_DEFAULTS_AT).and_then(serde_json::Value::as_str).map(String::from)
+    }
+
+    #[test]
+    fn an_older_install_gets_only_the_five_safer_choices_and_records_it_ran() {
+        let (_dir, store) = store();
+        old_file(&store);
+        assert!(store.migrate_safer_defaults("0.9.9").unwrap(), "the five choices changed");
+        let after = store.load();
+        assert!(after.confirm_risky && after.confirm_all);
+        assert!(!after.voice_approvals && !after.keep_history && !after.check_updates);
+        assert!(!after.pause_on_input, "another choice is kept as the person left it");
+        assert_eq!(after.model.to_string(), "ollama/m1");
+        assert_eq!(after.shortcuts["toggle"], "K1");
+        assert_eq!(after.last_version.as_deref(), Some("0.3.2"));
+        assert!(fs::read_to_string(&store.path).unwrap().contains("fromANewerVersion"), "unknown keys are kept");
+        assert_eq!(marked(&store), Some("0.9.9"), "it ran at this version");
+
+        let again = restarted(&store);
+        again.ensure_safer_defaults("0.10.0");
+        assert_eq!(again.untold_notice(), None, "it ran once; no notice the next time");
+    }
+
+    #[test]
+    fn an_older_install_is_told_once_what_the_migration_changed() {
+        let (_dir, store) = store();
+        old_file(&store);
+        store.ensure_safer_defaults("0.9.9");
+        let notice = store.untold_notice().unwrap();
+        assert_eq!(notice.code(), Some("core.settings.saferDefaults"));
+        let words = notice.english();
+        assert!(words.contains("before every click") && words.contains("History"), "{words}");
+        assert!(words.contains("voice approvals") && words.contains("daily update check"), "{words}");
+        assert_eq!(store.untold_notice(), None, "told once");
+    }
+
+    #[test]
+    fn a_fresh_install_needs_no_migration_and_starts_with_the_safe_defaults() {
+        let (_dir, store) = store();
+        store.ensure_safer_defaults("0.9.9");
+        assert!(!store.path.exists(), "a new installation writes no settings file");
+        assert_eq!(store.load(), Settings::default());
+        assert_eq!(store.untold_notice(), None);
+        // note_version writes the first file. The migration then records itself, changing no choice the person made.
+        store.note_version("0.9.9");
+        store.ensure_safer_defaults("0.9.9");
+        let after = store.load();
+        assert_eq!(after, Settings {
+            last_version: Some("0.9.9".into()),
+            safety_defaults_at: Some("0.9.9".into()),
+            ..Settings::default()
+        });
+        assert!(after.confirm_risky && after.confirm_all && !after.voice_approvals && !after.keep_history && !after.check_updates);
+        assert_eq!(store.untold_notice(), None, "nothing changed for the person");
+        assert_eq!(marked(&store), Some("0.9.9"), "so the next launch never migrates");
+    }
+
+    #[test]
+    fn a_second_launch_does_not_migrate_or_announce_again() {
+        let (_dir, store) = store();
+        old_file(&store);
+        store.ensure_safer_defaults("0.9.9");
+        let written = fs::read(&store.path).unwrap();
+        let _ = store.untold_notice();
+        for version in ["0.9.9", "0.10.0"] {
+            let again = restarted(&store);
+            again.ensure_safer_defaults(version);
+            assert_eq!(fs::read(&store.path).unwrap(), written, "the file is not even rewritten");
+            assert_eq!(again.untold_notice(), None);
+            assert_eq!(marked(&again), Some("0.9.9"));
+            assert!(!again.holds_agent());
+        }
+    }
+
+    #[test]
+    fn a_later_opt_out_is_not_overwritten_by_the_next_launch() {
+        let (_dir, store) = store();
+        old_file(&store);
+        store.ensure_safer_defaults("0.9.9");
+        let read = store.load();
+        let opted_out = Settings {
+            confirm_risky: false,
+            confirm_all: false,
+            voice_approvals: true,
+            keep_history: true,
+            check_updates: true,
+            ..read.clone()
+        }
+        .from_window(&read);
+        store.save(&opted_out).unwrap();
+        assert_eq!(store.load(), opted_out);
+        assert_eq!(marked(&store), Some("0.9.9"), "a save from the window keeps the marker");
+        let next = restarted(&store);
+        next.ensure_safer_defaults("0.10.0");
+        assert_eq!(next.load(), opted_out, "the person's later choices are their own");
+        assert_eq!(next.untold_notice(), None);
+    }
+
+    #[test]
+    fn a_corrupt_settings_file_is_left_alone_and_holds_the_agent() {
+        let (_dir, store) = store();
+        old_file(&store);
+        fs::write(&store.path, "{broken").unwrap();
+        let before = fs::read(&store.path).unwrap();
+        store.ensure_safer_defaults("0.9.9");
+        assert!(store.holds_agent(), "reading failed");
+        assert_eq!(fs::read(&store.path).unwrap(), before, "the existing file is not destroyed");
+        let loaded = store.load();
+        assert_eq!(loaded, Settings::careful());
+        assert_on_the_private_side(&loaded, "a corrupt file");
+        assert!(store.save(&Settings::default()).is_err(), "no save over it either");
+        assert_eq!(store.untold_notice().unwrap().code(), Some("core.settings.saferDefaultsBlocked"));
+        assert_eq!(store.untold_notice(), None, "told once");
+        let next = restarted(&store);
+        next.ensure_safer_defaults("0.9.9");
+        assert!(next.holds_agent(), "a new start tries again, and still holds the agent");
+    }
+
+    #[test]
+    fn a_read_only_settings_file_is_left_alone_and_holds_the_agent() {
+        let (_dir, store) = store();
+        old_file(&store);
+        let before = fs::read(&store.path).unwrap();
+        let access = fs::metadata(&store.path).unwrap().permissions();
+        let mut read_only = access.clone();
+        read_only.set_readonly(true);
+        fs::set_permissions(&store.path, read_only).unwrap();
+        store.ensure_safer_defaults("0.9.9");
+        fs::set_permissions(&store.path, access).unwrap();
+        assert!(store.holds_agent(), "the write failed");
+        assert_eq!(fs::read(&store.path).unwrap(), before, "the existing file is not destroyed");
+        assert_eq!(store.load(), Settings::careful());
+        assert!(store.save(&Settings::default()).is_err());
+        assert_eq!(store.untold_notice().unwrap().code(), Some("core.settings.saferDefaultsBlocked"));
+    }
+
+    #[test]
+    fn a_failed_write_leaves_the_old_file_and_holds_the_agent_until_the_next_start() {
+        let (_dir, store) = store();
+        old_file(&store);
+        let before = fs::read(&store.path).unwrap();
+        store.fail_write.store(true, std::sync::atomic::Ordering::Relaxed);
+        store.ensure_safer_defaults("0.9.9");
+        assert!(store.holds_agent());
+        assert_eq!(fs::read(&store.path).unwrap(), before, "nothing was replaced");
+        assert_eq!(store.load(), Settings::careful(), "no old unsafe choice is in force");
+        assert!(store.save(&Settings::default()).is_err());
+        assert_eq!(store.untold_notice().unwrap().code(), Some("core.settings.saferDefaultsBlocked"));
+        // A start with a writable file migrates once and announces what changed.
+        let next = restarted(&store);
+        next.ensure_safer_defaults("0.9.9");
+        assert!(!next.holds_agent());
+        assert!(next.load().confirm_all && !next.load().keep_history);
+        assert_eq!(next.untold_notice().unwrap().code(), Some("core.settings.saferDefaults"));
     }
 }

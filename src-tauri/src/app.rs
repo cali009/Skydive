@@ -235,6 +235,11 @@ fn bridge_invocation(app: &AppHandle) -> Invocation {
 /// Starts the bridge ahead of the first command, off the main thread: finding the key may ask the login shell.
 // ponytail: after a settings change during a task, the new bridge starts with the next command, not at the task's end
 fn start_bridge(app: &AppHandle) {
+    // A one-time migration that could not read or write settings.json holds the agent: no task may start with the
+    // old unsafe choices, even if a settings change or an edit by hand asks for a new bridge meanwhile.
+    if app.state::<Core>().store.holds_agent() {
+        return;
+    }
     let app = app.clone();
     std::thread::spawn(move || {
         let core = app.state::<Core>();
@@ -1083,11 +1088,12 @@ fn judge_on_main(app: &AppHandle) -> Option<String> {
     judged.recv().unwrap_or_else(|_| Some(remote::rejected("busy")))
 }
 
-/// What the bar has yet to say about a settings file that could not be read; asked when the bar can show it.
+/// What the bar has yet to say about a one-time change to the safety choices, or a settings file that could not be
+/// read; asked when the bar can show it.
 #[tauri::command]
 fn unread_settings(app: AppHandle, core: tauri::State<'_, Core>) -> Option<Said> {
     catch_up(&app, &core);
-    core.store.untold_problem().inspect(|problem| eprintln!("openSkydive: {problem}"))
+    core.store.untold_notice().inspect(|notice| eprintln!("openSkydive: {notice}"))
 }
 
 #[tauri::command]
@@ -3021,10 +3027,13 @@ pub fn run() {
             let (nudge, nudges) = mpsc::channel();
             app.manage(crate::voice::Voice::default());
             let store = FileStore::new(config.join("settings.json"));
+            let running = app.package_info().version.to_string();
             // First, as the next two may write the file that tells an update from a new installation.
-            let updated = store.note_version(&app.package_info().version.to_string());
+            let updated = store.note_version(&running);
             store.move_work_in_background();
             store.note_unnamed_entry(&login_env::lookup);
+            // One time for a file from an older install, before anything reads the choices into force or starts a bridge.
+            store.ensure_safer_defaults(&running);
             let in_force = InForce::new(store.load());
             let timers = schedule_path(&data);
             app.manage(Core {
