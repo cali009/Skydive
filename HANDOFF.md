@@ -67,6 +67,37 @@ the old defaults. These were corrected after the user said "proceed":
 - **Still unverified:** these are Rust edits, and no Rust toolchain is available
   here; `cargo test` / `cargo clippy` must be run on a machine with Rust.
 
+## Task 2 — Windows build/test through GitHub Actions
+
+The user chose GitHub Actions for Task 2. `.github/workflows/windows-safety.yml` was
+added to this branch (a push to `arena/9a025b34-skydive` triggers it, plus
+`workflow_dispatch`) with two `windows-latest` jobs:
+
+- `core-windows`: `cargo test --lib ...` and `cargo clippy -- -D warnings`, the
+  same commands as `core-windows` in `.github/workflows/tests.yml` — this is the
+  check the Rust edits here could not run locally.
+- `windows-exe`: `npm ci` + `scripts/build-exe.ps1`, uploading the setup .exe as
+  an artifact (the Windows leg of `build.yml`).
+
+Existing Windows jobs that also cover this work: `overlay-windows`
+(`npx tsc --noEmit`, `npx vitest run`), `core-windows`, `bridge-windows`,
+and the `windows-latest` leg of `driver` in `tests.yml`, plus `windows-exe` in
+`build.yml`.
+
+Two GitHub limits found while setting this up:
+
+- `gh workflow run tests.yml --ref arena/9a025b34-skydive` returns HTTP 404:
+  `workflow_dispatch` workflows must be on the default branch, and
+  `cali009/Skydive`'s `main` has only `README.md` (no workflows registered).
+- `gh pr create --base main --head arena/9a025b34-skydive` fails with "The
+  arena/9a025b34-skydive branch has no history in common with main": the branch
+  was reset to the exact upstream commit `ca339334`, whose history is unrelated
+  to `ea707a0`. A PR would need a merge commit linking the histories, which was
+  not made.
+
+A `push`-triggered workflow in the branch itself avoids both limits, so the
+Windows checks run on the commit that is pushed here.
+
 ## Commands run and results
 
 | Command | Result |
@@ -88,6 +119,10 @@ the old defaults. These were corrected after the user said "proceed":
 | `bridge/.venv/bin/python -m unittest discover -s scripts/tests` | 21 errors, 8 skipped (errors all in `test_third_party_licenses.py`) |
 | `git stash` + re-run failing bridge tests + `git stash pop` | Same failures on base commit `ca339334` — **pre-existing**, not caused by Task 1 |
 | `gh issue list` / `gh pr list` on `ThinkFlowLab/openSkydive` | No task-list issue/PR or branch defining Tasks 2–6 found |
+| `git commit` + `git push origin arena/9a025b34-skydive` | OK — `9075255e` pushed (6 files) |
+| `gh issue create --repo cali009/Skydive` (from `REQUIREMENTS_QUESTION.md`) | Created issue #1 with the requirements question addressed to Claude |
+| `gh workflow run tests.yml --ref arena/9a025b34-skydive` | HTTP 404 — workflow_dispatch needs the workflow on the default branch |
+| `gh pr create --base main --head arena/9a025b34-skydive` | "no history in common with main" — PR not created |
 
 ## What is untested
 
@@ -103,13 +138,15 @@ the old defaults. These were corrected after the user said "proceed":
   before finishing`). `test_third_party_licenses.py` errors in
   `scripts/tests` are likewise local-environment issues.
 
-## Tasks 2–6 — blocked, not invented
+## Tasks 3–6 — blocked, not invented; question delivered to Claude
 
-- Task 2 is known as build/test on Windows; impossible on this Linux sandbox and
-  with no Rust toolchain.
+- Task 2 (build/test on Windows) is delegated to GitHub Actions as described
+  above; the run's result must still be read on GitHub.
 - The exact definitions of Tasks 3–6 are **not** in the workspace, the visible
   conversation, the fork's branches, or its issues/PRs. They must not be guessed.
-  The user needs to paste the task list (or point to the file/issue that holds it).
+  The requirements question is in `REQUIREMENTS_QUESTION.md` and was posted as
+  `cali009/Skydive` issue #1 addressed to `@claude`; the user can also paste it
+  straight into Claude.
 - Searched: `grep -r "Task 2|Task 3|Task 6|windows-safety"` in the workspace,
   all 226 remote branch names, and `gh issue/pr list` on
   `ThinkFlowLab/openSkydive`. No task list found.

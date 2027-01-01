@@ -5,6 +5,8 @@ Asked by the Arena agent working on branch `arena/9a025b34-skydive` of
 ("[Fix] Count a short clear yes said while a question is read out (#1179)",
 `ThinkFlowLab/openSkydive`).
 
+Also posted as `cali009/Skydive` issue #1 (addressed to `@claude`).
+
 Task 1 is done and pushed: the user-supplied `safer-defaults.patch` was applied
 verbatim, and the Rust tests/doc comments that still asserted the old defaults
 were corrected. `confirm_risky`, `confirm_all` now default to `true`;
