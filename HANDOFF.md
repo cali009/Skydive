@@ -1,10 +1,12 @@
 # HANDOFF — openSkydive Windows safety work
 
-## Status: Tasks 1, 2, 2b, 3 and Option A done and pushed; **Task 4 done
-(report only), STOPPING FOR REVIEW**. Full dependency findings, tool commands and
-versions are in `DEPENDENCY_AUDIT.md`; the Windows failure baseline, merge gate
-and `_read_within` design are in this file (§ Task 4) and in that report's
-"Handoff" section. F-01/F-02/F-04 fixes not started.
+## Status: Tasks 1, 2, 2b, 3, Option A and Task 4 (report only) done and pushed;
+**F-01 done and pushed, STOPPING FOR REVIEW**. Full dependency findings, tool
+commands and versions are in `DEPENDENCY_AUDIT.md`; the Windows failure baseline,
+merge gate and `_read_within` design are in this file (§ Task 4) and in that
+report's "Handoff" section. F-01 is implemented in `36729ee` + `164d4b4`, with
+Windows CI run https://github.com/cali009/Skydive/actions/runs/53189082823 and
+the baseline-aware merge gate applied below. F-02/F-04 not started.
 
 The user supplied the full task definitions in chat (there is no issue or file for
 them). Work proceeds in order with a review stop after each: 2b → 3 → 4 → 5 → 6.
@@ -24,9 +26,11 @@ ignored failures.
 - **Branch:** `arena/9a025b34-skydive` (session-pinned; `arena/windows-safety`
   cannot be created). Reset to `ca339334` so the work is based on exactly the
   requested commit.
-- **Working tree:** clean; all work pushed to `origin/arena/9a025b34-skydive`
-  (latest code/CI commit `6b707c40`; run URL
-  https://github.com/cali009/Skydive/actions/runs/53105704886).
+- **Working tree:** clean; all work pushed to `origin/arena/9a025b34-skydive`.
+  F-01 code is `36729ee` + `164d4b4`; the earlier workflow change was `6b707c40`
+  and Task 4's report-only commit `2d99a65`. F-01 CI run:
+  https://github.com/cali009/Skydive/actions/runs/53189082823 (all five main
+  jobs green; `bridge-pytest-312` still red only on the known baseline + flakes).
 - **Test environments (gitignored):** `node_modules/`, `dist/`, `bridge/.venv/`
   (Python **3.11**, computer-use driver staged and patched). `scripts/test-env.sh`
   cannot fetch Python 3.12 here (`invalid peer certificate: UnknownIssuer`).
@@ -464,6 +468,125 @@ Windows-only package check, no `actionlint`, no new CI run, no dependency or
 workflow change, no F-01/F-02/F-04 fixes, no OmniRoute script or Task 6
 proposal. `CLAUDE_REPORT.md` was regenerated for this step.
 
+## F-01 — one-time migration of older installs: DONE, STOPPING FOR REVIEW
+
+User task: one-time migration for settings from older installs. Set
+`confirm_risky=true`, `confirm_all=true`, `voice_approvals=false`,
+`keep_history=false`, `check_updates=false`; keep all other settings; record that
+it ran so later user choices are not overwritten; show a notice saying what
+changed; if reading or saving fails, do not let the agent run with old unsafe
+values and do not destroy the existing file. Rust tests for: old file, fresh
+install, second launch, a later user opt-out, a corrupt or read-only file, and a
+failed write. No dependency or workflow changes. Apply the merge gate, push,
+give the commit hash and run URL, stop for review.
+
+**Commits and run:** `36729ee4e63128040a96a85b6fbb918679cfdf98` (implementation +
+8 Rust tests) and `164d4b45ee867e87c3ae73e02f05e1495cf6923f` (test-assertion type
+fix caught by Windows CI). Pushed with ordinary `git push origin
+arena/9a025b34-skydive` (`2d99a65..36729ee`, `36729ee..164d4b4`); no merge,
+release, force-push, dependency or workflow change. **Run URL:
+https://github.com/cali009/Skydive/actions/runs/53189082823** (for `164d4b4`).
+The first run `53188575971` for `36729ee` failed at `cargo test` with four
+`E0308` mismatches (`Option<String>` vs `Option<&str>` in the new test helper),
+was cancelled when the fix landed, and was fixed by `164d4b4`; the failed run is
+not hidden or retried.
+
+**What the code does** (`src-tauri/src/settings.rs`, `src-tauri/src/app.rs`, both
+locales, `docs/privacy.md`):
+
+- `FileStore::migrate_safer_defaults(running)` reads the file as raw JSON fields
+  (`fields()?`); `Ok(None)` (fresh install) or an existing `safetyDefaultsAt`
+  marker → `Ok(false)`. Otherwise it sets the five safe values, inserts
+  `safetyDefaultsAt: running` and writes through the existing atomic
+  `write()`/`replace()` path, **keeping every other field including unknown
+  keys** from a newer version. `ensure_safer_defaults` is called at startup after
+  `note_version`/`move_work_in_background`/`note_unnamed_entry`, before
+  `InForce::new(store.load())`; `Settings::safety_defaults_at` is preserved by
+  `from_window`, so a save from the settings window cannot drop the marker.
+- `Ok(true)` announces `core.settings.saferDefaults`: both confirmations on,
+  voice approvals / History / daily update check off, other choices kept, only
+  once, and where to change them. The announcement is delivered once through the
+  existing bar-notice path (`unread_settings` → `untold_notice` →
+  `src/main.ts` → `controller.ts`), in en and zh-CN; both locale strings appear
+  in `tests/__snapshots__/settings.en.txt`. The new on-disk field is named in
+  `docs/privacy.md`.
+- On any read or write error, `ensure_safer_defaults` sets `blocked=true`,
+  replaces `Known` with `Settings::careful()` (`was_wrong=true`), announces
+  `core.settings.saferDefaultsBlocked` with `{error}`, and **holds the agent**:
+  `load()` returns careful values without reading the file, `save()` refuses to
+  write, and `start_bridge` returns early. The existing file is left exactly as
+  it was (no `keep_copy`, no truncation); a later restart can migrate it.
+- `FileStore::fail_write` (set only by tests) makes `write()` return an error; the
+  field and the guard are compiled in normal builds too, so the tested failure
+  path is the real one.
+
+**Rust tests (8, all in `src-tauri/src/settings.rs`):**
+`an_older_install_gets_only_the_five_safer_choices_and_records_it_ran`,
+`an_older_install_is_told_once_what_the_migration_changed`,
+`a_fresh_install_needs_no_migration_and_starts_with_the_safe_defaults`,
+`a_second_launch_does_not_migrate_or_announce_again`,
+`a_later_opt_out_is_not_overwritten_by_the_next_launch`,
+`a_corrupt_settings_file_is_left_alone_and_holds_the_agent`,
+`a_read_only_settings_file_is_left_alone_and_holds_the_agent`,
+`a_failed_write_leaves_the_old_file_and_holds_the_agent_until_the_next_start`.
+The old-file fixture includes the model, `pauseOnInput`, a shortcut,
+`lastVersion` and an unknown `fromANewerVersion` key; they are asserted
+preserved. The failure tests assert the original bytes survive and a blocked
+save fails, plus a successful migration on a restart.
+
+**Verification:** Windows `core-windows` `cargo test --lib ... --quiet` green with
+**606 lib tests (604 passed, 0 failed, 2 ignored)**, up from **598** in run
+`53154891796` — exactly the 8 new tests; `cargo clippy --quiet -- -D warnings`,
+the schedule check, `python -m unittest discover -s scripts/tests` and the
+ignored `timer_bridge` test all green in that job. Locally: `npm ci` (72
+packages, 0 vulnerabilities), `npx tsc --noEmit` (0),
+`npx vitest run tests/screens.test.ts -u` (28 passed, 1 snapshot updated), full
+`npx vitest run` (88 files / 2956 tests), locale JSON loads, `git diff --check`
+clean. `python3 -m unittest discover -s scripts/tests` locally ran 236 tests with
+21 `FileNotFoundError: 'cargo'` errors and 8 skips because this sandbox has no
+Rust toolchain — not a product failure; the same suite is green in CI.
+
+**Merge gate result (run `53189082823`):** the five main jobs — `core-windows`,
+`windows-exe`, `overlay-windows`, `bridge-windows`,
+`driver-patches-windows` — are **green**. `bridge-pytest-312` is red with
+**22 failed, 36160 passed, 292 skipped, 47 xfailed, 1 error**; the signed job
+log and `logs-bridge-pytest-312` artifact (ID `18422622377`) were examined. The
+22 = **17 deterministic baseline failures** + **5 known-flaky `test_x11.py`
+parametrizations**, and the 1 error is the baseline teardown error
+(`tests/conftest.py:183`, `failed.reason: pop from empty list`). Every baseline
+nodeid and error signature from `DEPENDENCY_AUDIT.md` § "Handoff" was compared
+against the failure reports: the same `WinError 2` wording, cp1252
+`UnicodeEncodeError`/`UnicodeDecodeError` positions, `.EXE` casing diff,
+`_read_within` extra key, `resumed`/`steer` event assertions,
+`--force-renderer-accessibility` and the teardown text. One timing-derived
+number differs in a baseline signature: `test_first_look.py:227` showed
+`'_read_within': 5984` here (the other three showed 6000); `real_agent.py:646`
+computes that value from `time.monotonic()` on every run, so it is the same
+extra-key signature, not a changed cause — recorded here rather than ignored.
+**No new nodeid, no new collection/teardown error, no changed error for a
+baseline test.** No test was skipped, loosened, xfailed, retried or had its
+failure ignored; `continue-on-error` was not added and the workflow was not
+changed. The job's own conclusion stays red while the baseline exists, as the
+gate anticipates.
+
+**Flaky tests for this run (reported separately):** the five
+`test_x11.py::test_active_window_notifications[after|unrelated|gap|timeout|lost]`
+parametrizations (`tests/test_x11.py:188,207`, `x11.py:249`,
+`remaining = 0.20000000000004547 <= 0.2`) failed in run `53189082823`; they had
+passed in two of the three baseline runs. `test_one_session.py:1551`
+(`0.187 >= 0.19`) passed in this run. Both signatures are already recorded in
+`DEPENDENCY_AUDIT.md`; they were not skipped or loosened.
+
+### What I did not run (F-01)
+
+No local `cargo test`, `cargo clippy`, `cargo fmt` or `rustfmt` (no Rust toolchain
+in this sandbox), no local `scripts/test.sh`, no local Python 3.12 bridge pytest
+(3.11 venv cannot collect the 3.12-only tests), no live app/UI check of the two
+notices on a real older install, no installed-binary or installer run, no merge,
+release or force-push, no F-02 design/fix, F-04 fix, or Tasks 5/6. Rust checks
+were verified only through the Windows CI run above. `CLAUDE_REPORT.md` was
+regenerated for this step.
+
 ## Task 3–6 definitions (given in chat, no issue/file)
 
 3. **DONE (report only)** — audit key storage, logs, data sent to providers, MCP,
@@ -483,10 +606,13 @@ proposal. `CLAUDE_REPORT.md` was regenerated for this step.
 ## Open risks / notes
 
 1. **F-01 (High, confirmed):** an existing `settings.json` from an older install
-   keeps the old risky values — the new defaults are not a migration. Resolve
-   before merge/release (options in `SECURITY_AUDIT.md`). This also keeps
-   `keepHistory:true` / `checkUpdates:true` / MCP on for those users, so F-03,
-   F-04 and F-05 stay live for them.
+   kept the old risky values — the new defaults were not a migration
+   (options in `SECURITY_AUDIT.md`). **Implemented in `36729ee` + `164d4b4`,
+   verified by 8 Rust tests and Windows CI run `53189082823`, awaiting review**
+   (§ F-01 above). Until approved, treat the fix as proposed, not released; no
+   merge/release was performed. Without it, `keepHistory:true` /
+   `checkUpdates:true` / MCP stayed on for those users, so F-03, F-04 and F-05
+   stayed live for them.
 2. **Behavioural consequences of the new defaults:** `confirm_all: true` asks
    before every click/keystroke until changed; `voice_approvals: false` disables
    spoken yes/no approvals; `check_updates: false` stops the daily GitHub update
