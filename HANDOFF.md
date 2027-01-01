@@ -1,6 +1,6 @@
 # HANDOFF — openSkydive Windows safety work
 
-## Status: Task 1 applied + stale Rust test/doc follow-ups fixed and pushed; Task 2 delegated to GitHub Actions; Tasks 3–6 blocked pending the requirements question in `REQUIREMENTS_QUESTION.md`
+## Status: Task 1 applied and pushed; Task 2 passed on Windows via GitHub Actions; Tasks 3–6 blocked pending the requirements question in `REQUIREMENTS_QUESTION.md` (issue #1)
 
 ## Current state
 
@@ -106,7 +106,14 @@ Windows checks run on the commit that is pushed here.
 assertion `!in_force.hides_history(&open)` false. 595 passed, 1 failed, 2
 ignored of 598 tests. Fixed by giving that test an explicit
 `Settings { keep_history: true, ..Settings::default() }` baseline (the test is
-about `InForce`, not about defaults); the fix is checked by the next Windows run.
+about `InForce`, not about defaults).
+
+**Second run** (`53093935254`, commit `846ede6a`): **both jobs passed** on
+`windows-latest`. `core-windows`: `cargo test` 596 passed / 0 failed / 2
+ignored (lib), plus integration suites of 55, 33, 24, 5, 22 and 31 tests all
+passing, and `cargo clippy --quiet -- -D warnings` clean. `windows-exe`:
+`npm ci` + `scripts/build-exe.ps1` succeeded and uploaded the setup .exe
+artifact. Task 2's Windows build and test checks are therefore done through CI.
 
 ## Commands run and results
 
@@ -133,14 +140,20 @@ about `InForce`, not about defaults); the fix is checked by the next Windows run
 | `gh issue create --repo cali009/Skydive` (from `REQUIREMENTS_QUESTION.md`) | Created issue #1 with the requirements question addressed to Claude |
 | `gh workflow run tests.yml --ref arena/9a025b34-skydive` | HTTP 404 — workflow_dispatch needs the workflow on the default branch |
 | `gh pr create --base main --head arena/9a025b34-skydive` | "no history in common with main" — PR not created |
+| GitHub Actions run `53092099633` (Windows) | `windows-exe` passed; `core-windows` 595 passed / 1 failed / 2 ignored |
+| GitHub Actions run `53093935254` (Windows) | **both jobs passed**: 596 lib tests + 170 integration tests, clippy clean, installer built |
 
 ## What is untested
 
-- **Rust (`cargo test`, `cargo clippy`)**: not run — no `cargo`/`rustc` in this
-  sandbox, `static.rust-lang.org` is outside the allowed outbound hosts, and no
-  apt package cache is present. This is the language Task 1 actually changes.
-- **Windows build, packaging, signing, and Windows-only tests** (Task 2): cannot
-  be run on this Linux sandbox.
+- **Rust (`cargo test`, `cargo clippy`) locally**: not run — no `cargo`/`rustc`
+  in this sandbox, `static.rust-lang.org` is outside the allowed outbound hosts,
+  and no apt package cache is present. **Both now ran and passed on
+  `windows-latest` in GitHub Actions run `53093935254`** (see below).
+- **Windows packaging / signing**: the setup .exe was built by
+  `scripts/build-exe.ps1` on `windows-latest`; signing and installing it on a
+  real Windows desktop were not done. Windows-only live/desktop tests (real
+  input, model calls) were not run — `AGENTS.md` requires the person to ask for
+  those.
 - **Bridge pytest failures/errors**: 277 collection errors are Python 3.11
   syntax (`f-string expression part cannot include a backslash` — these test
   files require Python 3.12); the 66 failures are environment-related and
@@ -150,8 +163,9 @@ about `InForce`, not about defaults); the fix is checked by the next Windows run
 
 ## Tasks 3–6 — blocked, not invented; question delivered to Claude
 
-- Task 2 (build/test on Windows) is delegated to GitHub Actions as described
-  above; the run's result must still be read on GitHub.
+- Task 2 (build/test on Windows) is **done through GitHub Actions** as described
+  above: Rust tests, clippy and the installer build all passed on
+  `windows-latest` in run `53093935254`.
 - The exact definitions of Tasks 3–6 are **not** in the workspace, the visible
   conversation, the fork's branches, or its issues/PRs. They must not be guessed.
   The requirements question is in `REQUIREMENTS_QUESTION.md` and was posted as
