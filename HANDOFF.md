@@ -1,30 +1,34 @@
 # HANDOFF — openSkydive Windows safety work
 
-## Status: Task 1 applied and pushed; Task 2 passed on Windows via GitHub Actions; Tasks 3–6 blocked pending the requirements question in `REQUIREMENTS_QUESTION.md` (issue #1)
+## Status: Tasks 1, 2 and 2b done and pushed; STOPPING FOR REVIEW after 2b. Tasks 3–6 not started.
+
+The user supplied the full task definitions in chat (there is no issue or file for
+them). Work proceeds in order with a review stop after each: 2b → 3 → 4 → 5 → 6.
+Tasks 3–6 assume the new defaults; do not weaken `gate.py`, `arbiter.py`,
+`hands_off.py`, `scope.py`; follow `AGENTS.md`; update this file after each task
+and say what was not run. **The CI workflow `.github/workflows/windows-safety.yml`
+can stay, but no workflow may be changed again without asking.**
 
 ## Current state
 
 - **Base commit:** `ca339334cdaa7a50ebb21c9f300434288925cea5`
   ("[Fix] Count a short clear yes said while a question is read out (#1179)")
   — fetched from `https://github.com/ThinkFlowLab/openSkydive` (local remote `fork`).
-- **Branch:** `arena/9a025b34-skydive` (this session's pinned branch; the
-  requested name `arena/windows-safety` cannot be created — Arena tracks the
-  session by this branch). The branch was reset to `ca339334` so the work is
-  based on exactly the requested commit.
-- **Working tree:** clean after the push below (`src-tauri/src/settings.rs`,
-  `src-tauri/src/app.rs`, `src/settings/api.ts` modified, plus `HANDOFF.md`,
-  `REQUIREMENTS_QUESTION.md`, `safer-defaults.patch` committed and pushed to
-  `origin/arena/9a025b34-skydive`).
-- **Test environments created (gitignored):** `node_modules/`, `dist/`,
-  `bridge/.venv/` (Python 3.11, computer-use driver staged and patched).
+- **Branch:** `arena/9a025b34-skydive` (session-pinned; `arena/windows-safety`
+  cannot be created). Reset to `ca339334` so the work is based on exactly the
+  requested commit.
+- **Working tree:** clean; all work pushed to `origin/arena/9a025b34-skydive`.
+- **Test environments (gitignored):** `node_modules/`, `dist/`, `bridge/.venv/`
+  (Python **3.11**, computer-use driver staged and patched). `scripts/test-env.sh`
+  cannot fetch Python 3.12 here (`invalid peer certificate: UnknownIssuer`).
 
-## Task 1 — Apply `safer-defaults.patch`: DONE
+## Task 1 — `safer-defaults.patch`: DONE
 
-The user pasted the diff; it was saved verbatim to `safer-defaults.patch`,
-checked with `git apply --check`, and applied with `git apply`. Only
-`src-tauri/src/settings.rs` changed (8 insertions, 8 deletions):
+Saved verbatim as `safer-defaults.patch`, checked with `git apply --check`,
+applied with `git apply` (8 insertions, 8 deletions in
+`src-tauri/src/settings.rs`):
 
-| Setting | Old default | New default |
+| Setting | Old | New |
 |---|---|---|
 | `confirm_risky` | `false` | `true` |
 | `confirm_all` | `false` | `true` |
@@ -33,178 +37,209 @@ checked with `git apply --check`, and applied with `git apply`. Only
 | `check_updates` | `true` | `false` |
 | `mic_on` | `true` | `true` (unchanged) |
 
-Two unit tests in `settings.rs` were updated by the patch:
-`defaults_have_the_mic_on_and_normal_mode` and
-`a_choice_to_be_asked_in_an_older_file_is_kept` (the `"{}"` case now expects
-`confirm_risky == true`, consistent with `#[serde(default)]` on `Settings`).
-Because `#[serde(default)]` uses `Settings::default()`, older/partial settings
-files now inherit the new defaults for any missing key.
+`#[serde(default)]` uses `Settings::default()`, so older/partial settings files
+inherit the new defaults for missing keys. `voice_approvals = false` also matches
+`careful()` (the unreadable-settings fallback).
 
-Review note: `voice_approvals = false` is safer because a spoken yes/no cannot
-answer an on-screen confirmation prompt, and it matches the `careful()` fallback
-used when settings cannot be read (`choices_that_cannot_be_read_hear_send_and_approve_nothing`).
+**Follow-ups (done):** stale Rust tests and doc comments were corrected in
+`src-tauri/src/app.rs`, `src-tauri/src/settings.rs` and `src/settings/api.ts`,
+including `a_change_the_bridge_reads_at_start_restarts_it_and_others_do_not`
+and the `#[cfg(unix)]` InForce test found by Windows CI.
 
-## Task 1 follow-ups — stale Rust tests/comments: DONE
+## Task 2 — core-windows and windows-exe pass: DONE
 
-The verbatim patch left other Rust tests and doc comments asserting or describing
-the old defaults. These were corrected after the user said "proceed":
+Run URL (both jobs green): **https://github.com/cali009/Skydive/actions/runs/53093935254**
+(`core-windows`: 596 lib tests + 170 integration tests, `cargo clippy -- -D warnings`
+clean; `windows-exe`: `scripts/build-exe.ps1` built and uploaded the setup .exe).
+Later push runs also passed: `53095491014` (docs only) and `53099292990` (the 2b commit).
 
-- `src-tauri/src/app.rs` — renamed
-  `normal_mode_is_the_default_and_safe_mode_asks` to
-  `safe_mode_is_the_default_and_normal_mode_drops_confirmations`; it now asserts
-  the default invocation contains `--confirm-all` and no `--no-confirm`, and
-  that a Normal-mode settings object contains `--no-confirm` and no `--confirm-all`.
-- `src-tauri/src/settings.rs` —
-  `defaults_have_the_mic_on_and_ask_before_every_step` (renamed);
-  `update_checks_are_off_unless_switched_on_even_in_an_older_file`;
-  `approving_by_voice_is_off_by_default_and_in_files_from_before_it_and_stays_on_once_turned_on`;
-  and `a_change_the_bridge_reads_at_start_restarts_it_and_others_do_not` (the
-  `confirm_risky` / `confirm_all` / `voice_approvals` changed cases were flipped
-  so they still differ from `Settings::default()`).
-- Doc comments in `settings.rs` (`confirm_risky`, `confirm_all`,
-  `voice_approvals`, `check_updates`) and `src/settings/api.ts`
-  (`voiceApprovals`, `checkUpdates`) now describe the new defaults.
-- **Still unverified:** these are Rust edits, and no Rust toolchain is available
-  here; `cargo test` / `cargo clippy` must be run on a machine with Rust.
+`.github/workflows/windows-safety.yml` (added in Task 2, to stay; do not change
+workflows again without asking) is a branch-push workflow with those two jobs.
+It was needed because:
 
-## Task 2 — Windows build/test through GitHub Actions
+- `gh workflow run tests.yml --ref <branch>` → HTTP 404: `workflow_dispatch`
+  requires the workflow on the default branch, and `cali009/Skydive`'s `main`
+  has only `README.md`.
+- `gh pr create --base main --head <branch>` → "no history in common with main":
+  `ca339334` history is unrelated to `ea707a0`.
 
-The user chose GitHub Actions for Task 2. `.github/workflows/windows-safety.yml` was
-added to this branch (a push to `arena/9a025b34-skydive` triggers it, plus
-`workflow_dispatch`) with two `windows-latest` jobs:
+First run `53092099633` found one stale test
+(`private_mode_counts_from_the_edit_by_hand_and_until_it_is_no_longer_in_force`:
+`InForce::hides_history` with `keep_history: false`); fixed with an explicit
+history-keeping baseline.
 
-- `core-windows`: `cargo test --lib ...` and `cargo clippy -- -D warnings`, the
-  same commands as `core-windows` in `.github/workflows/tests.yml` — this is the
-  check the Rust edits here could not run locally.
-- `windows-exe`: `npm ci` + `scripts/build-exe.ps1`, uploading the setup .exe as
-  an artifact (the Windows leg of `build.yml`).
+### Task 2's other Windows checks — UNRUN (listed, as requested)
 
-Existing Windows jobs that also cover this work: `overlay-windows`
-(`npx tsc --noEmit`, `npx vitest run`), `core-windows`, `bridge-windows`,
-and the `windows-latest` leg of `driver` in `tests.yml`, plus `windows-exe` in
-`build.yml`.
+| Check | Where it lives | Status |
+|---|---|---|
+| TypeScript on Windows (`npx tsc --noEmit`) | `tests.yml` `overlay-windows` | **unrun** on Windows; passed on Linux here |
+| Overlay on Windows (`npx vitest run`) | `tests.yml` `overlay-windows` | **unrun** on Windows; passed on Linux here |
+| Bridge on Windows (Python 3.12 pytest list + `build-screen-stream-win.ps1`) | `tests.yml` `bridge-windows` | **unrun** |
+| Driver on Windows (patched driver, `build_windows()`, `IntentTests.csproj`, directed-input tests) | `tests.yml` `driver-patches` windows leg | **unrun** |
 
-Two GitHub limits found while setting this up:
+They are unrun because they live in `tests.yml`, which only triggers on
+`pull_request`, `push` to `main`, or `workflow_dispatch` — none available here
+(see the two GitHub limits above) — and no workflow changes are allowed without
+asking. `scripts/test.sh`'s Windows suites were not run either.
 
-- `gh workflow run tests.yml --ref arena/9a025b34-skydive` returns HTTP 404:
-  `workflow_dispatch` workflows must be on the default branch, and
-  `cali009/Skydive`'s `main` has only `README.md` (no workflows registered).
-- `gh pr create --base main --head arena/9a025b34-skydive` fails with "The
-  arena/9a025b34-skydive branch has no history in common with main": the branch
-  was reset to the exact upstream commit `ca339334`, whose history is unrelated
-  to `ea707a0`. A PR would need a merge commit linking the histories, which was
-  not made.
+## Task 2b — finish the new defaults: DONE
 
-A `push`-triggered workflow in the branch itself avoids both limits, so the
-Windows checks run on the commit that is pushed here.
+**"Missing `voiceApprovals` must mean off":**
+- `src/core/overlayState.ts:98` `chosenIn`: `settings.voiceApprovals !== false`
+  → `=== true` ("off unless turned on"); `initialState` `voiceApprovals: true`
+  → `false`. `preferencesIn(null)` therefore also stays off.
 
-**First run** (`53092099633`, commit `8807d57e`): `windows-exe` **succeeded**
-(`scripts/build-exe.ps1`, setup .exe uploaded as an artifact); `core-windows`
-**failed** at `settings::tests::private_mode_counts_from_the_edit_by_hand_and_until_it_is_no_longer_in_force`
-(`src/settings.rs:2164`): `InForce::hides_history` is true when
-`!file.keep_history`, and the new default `keep_history: false` made the opening
-assertion `!in_force.hides_history(&open)` false. 595 passed, 1 failed, 2
-ignored of 598 tests. Fixed by giving that test an explicit
-`Settings { keep_history: true, ..Settings::default() }` baseline (the test is
-about `InForce`, not about defaults).
+**Fakes / welcome view:**
+- `tests/fakeSettingsApi.ts` `DEFAULTS`, `tests/fakeWelcomeApi.ts`
+  (`confirmRisky`/`confirmAll = true`), `tests/settingsKeepsText.test.ts`
+  `STORED` now mirror the Rust defaults.
+- `src/welcome/welcomeView.ts:351` `safetyLines` fallback destructuring
+  `confirmRisky`/`confirmAll = true` (askAllTip when the choice is missing).
+- Tests that exercise voice approvals now opt in explicitly
+  (`preferences: { voiceApprovals: true }` in `controller`, `questionInView`,
+  `typingKeepsKeyboard`, `keptVoice`, `micHandover`, `oneArrow`), so their
+  coverage is not weakened; new assertions cover the off-by-default case
+  (`controller.test.ts` "is off by default…", `overlayState.test.ts:832`,
+  `settingsView.test.ts` "starts in Safe mode by default").
+- `tests/settingsView.test.ts` switch tests were rewritten relative to the new
+  defaults (including the two-changes save tests, which had become no-ops),
+  `tests/duplexController.test.ts` expectation, `tests/welcomeView.test.ts`
+  safety tips, `tests/screens.ts` added a "ready, no confirmations" screen so
+  `askOffTip` stays drawn, and `tests/__snapshots__/setup.en.txt` was updated
+  (reviewed: only safety-tip lines and the new screen changed).
 
-**Second run** (`53093935254`, commit `846ede6a`): **both jobs passed** on
-`windows-latest`. `core-windows`: `cargo test` 596 passed / 0 failed / 2
-ignored (lib), plus integration suites of 55, 33, 24, 5, 22 and 31 tests all
-passing, and `cargo clippy --quiet -- -D warnings` clean. `windows-exe`:
-`npm ci` + `scripts/build-exe.ps1` succeeded and uploaded the setup .exe
-artifact. Task 2's Windows build and test checks are therefore done through CI.
+**User docs, including both READMEs:**
+- `README.md`, `README.zh-CN.md` (comparison table, features, privacy summary,
+  FAQ), `docs/using.md` (Normal/Safe mode section, "How sure is asks first?"),
+  `docs/privacy.md` (History, update check, voice approvals),
+  `docs/live-voice.md` (setup step, big table, shared-space guidance),
+  `docs/install.md` (Updates), `docs/private-mode.md` (defaults after an
+  unreadable file).
+- App copy: `src/i18n/en.json` and `src/i18n/zh-CN.json` `core.unread.blocked`
+  now say "Ask before every click" on, voice approvals off, History off;
+  `tests/__snapshots__/bar.en.txt` and the `#[cfg(unix)]` Rust assertion at
+  `src-tauri/src/settings.rs:1623` were updated to match.
+- Historical `docs/superpowers/plans/` was checked: no default claims to change.
+
+**Done criteria:** `npx tsc --noEmit` OK; `npx vitest run` **88 files / 2956
+tests passed**; Windows CI (both `core-windows` and `windows-exe`) passed on the
+2b commit — https://github.com/cali009/Skydive/actions/runs/53099292990 . No workflow was changed for 2b.
+
+### What I did not run for 2b
+
+- `cargo test` / `cargo clippy` locally (no Rust toolchain; they ran on
+  `windows-latest` in CI).
+- Windows TypeScript/overlay/bridge/driver checks (table above); signing and
+  installing the .exe on a real Windows desktop; live/desktop tests (real input,
+  model calls) — `AGENTS.md` requires the person to ask for those.
+- `scripts/test.sh` as a whole (its bridge/driver Windows legs need Python 3.12
+  and a Windows runner); only its TS/vitest equivalent was run here.
 
 ## Commands run and results
 
 | Command | Result |
 |---|---|
-| `git status` / `git log --oneline -5` / `git branch -a` | Repo was at `ea707a0` (README only) on `arena/9a025b34-skydive` |
-| `find /home/user /tmp -name "*.patch"` | No patch file existed before the user pasted it |
-| `git remote add fork https://github.com/ThinkFlowLab/openSkydive.git && git fetch fork` | OK — `ca339334` exists in the fork |
-| `git reset --hard ca339334cdaa7a50ebb21c9f300434288925cea5` | OK — full codebase checked out |
-| `git branch -r \| grep -i safer/windows` | No `safer-defaults` branch or patch in the fork |
-| `git apply --check safer-defaults.patch && git apply safer-defaults.patch && git diff --stat` | Clean; 1 file changed, 8 insertions, 8 deletions |
+| `git reset --hard ca339334…`, `git apply --check safer-defaults.patch && git apply …` | base exact; patch clean (1 file, 8+/8-) |
 | `npm ci --no-audit --no-fund` | OK |
-| `mkdir -p dist && npx tsc --noEmit` | OK (exit 0), also rerun after the follow-up edits |
-| `npx vitest run` | **88 files, 2954 tests — all passed** (125–129 s), rerun after the follow-up edits |
-| `npx vitest run tests/settingsView.test.ts tests/welcomeView.test.ts tests/overlayState.test.ts` | **3 files, 543 tests — all passed** |
-| `scripts/test-env.sh` | Failed: `uv` could not download Python 3.12 (`invalid peer certificate: UnknownIssuer` on github.com release URL) |
-| Manual venv setup: `uv venv --python 3.11 bridge/.venv`, driver fetch + `scripts/computer_use_patches.py apply`, `uv pip install -e "bridge[dev,mcp,live]" -e "bridge/.venv/computer-use[agent]" opentelemetry-exporter-otlp-proto-common` | OK (bridge requires `>=3.11,<3.14`; 3.11.2 is local) |
-| `bridge/.venv/bin/python -m pytest -q --continue-on-collection-errors` | **9033 passed, 138 skipped, 1 xfailed, 66 failed, 277 errors** (473 s) |
-| `bridge/.venv/bin/python -m pytest -q tests/test_gate.py` | **258 passed** |
-| `bridge/.venv/bin/python -m unittest discover -s scripts/tests` | 21 errors, 8 skipped (errors all in `test_third_party_licenses.py`) |
-| `git stash` + re-run failing bridge tests + `git stash pop` | Same failures on base commit `ca339334` — **pre-existing**, not caused by Task 1 |
-| `gh issue list` / `gh pr list` on `ThinkFlowLab/openSkydive` | No task-list issue/PR or branch defining Tasks 2–6 found |
-| `git commit` + `git push origin arena/9a025b34-skydive` | OK — `9075255e` pushed (6 files) |
-| `gh issue create --repo cali009/Skydive` (from `REQUIREMENTS_QUESTION.md`) | Created issue #1 with the requirements question addressed to Claude |
-| `gh workflow run tests.yml --ref arena/9a025b34-skydive` | HTTP 404 — workflow_dispatch needs the workflow on the default branch |
-| `gh pr create --base main --head arena/9a025b34-skydive` | "no history in common with main" — PR not created |
-| GitHub Actions run `53092099633` (Windows) | `windows-exe` passed; `core-windows` 595 passed / 1 failed / 2 ignored |
-| GitHub Actions run `53093935254` (Windows) | **both jobs passed**: 596 lib tests + 170 integration tests, clippy clean, installer built |
+| `mkdir -p dist && npx tsc --noEmit` | OK (rerun after every stage) |
+| `npx vitest run` | Task 1: 88 files / 2954 passed; **after 2b: 88 files / 2956 passed** |
+| `npx vitest run tests/screens.test.ts -u` | 1 snapshot updated (`setup.en.txt`), reviewed |
+| `npx vitest run tests/settingsView.test.ts tests/welcomeView.test.ts tests/overlayState.test.ts` | 3 files / 543 passed |
+| `bridge/.venv/bin/python -m pytest -q tests/test_gate.py` | 258 passed |
+| `bridge/.venv/bin/python -m pytest -q --continue-on-collection-errors` | 9033 passed, 138 skipped, 1 xfailed, 66 failed, 277 errors (473 s, base); later run 9028 passed, 138 skipped, 1 xfailed, **71 failed**, 277 errors (493 s) |
+| Re-run of the 71 failed node ids alone (`--tb=line`, `--tb=short`) | **66 failed, 5 passed** — the 5 extra are `test_driver_reconnect.py` timing/load flakiness |
+| `bridge/.venv/bin/python -m unittest discover -s scripts/tests` | 21 errors, 8 skipped (all errors in `test_third_party_licenses.py`) |
+| `git stash` + re-run failing bridge tests + `git stash pop` | same failures on untouched `ca339334` — pre-existing |
+| `gh issue create --repo cali009/Skydive` | issue #1 with the requirements question to `@claude` |
+| `gh workflow run tests.yml`, `gh pr create` | 404 / "no history in common" (above) |
+| GitHub Actions `53092099633` | `windows-exe` passed; `core-windows` 595 passed / 1 failed / 2 ignored |
+| GitHub Actions `53093935254` | **both passed**: 596 lib + 170 integration tests, clippy clean, installer built |
+| GitHub Actions `53095491014` | both passed (docs-only commit) |
+| GitHub Actions `53099292990` | **both passed on the 2b commit** (`8001966e`): 596 lib + 170 integration tests, clippy clean, installer built |
 
-## What is untested
+## Separate request — breakdown of the 66 failures and 277 errors
 
-- **Rust (`cargo test`, `cargo clippy`) locally**: not run — no `cargo`/`rustc`
-  in this sandbox, `static.rust-lang.org` is outside the allowed outbound hosts,
-  and no apt package cache is present. **Both now ran and passed on
-  `windows-latest` in GitHub Actions run `53093935254`** (see below).
-- **Windows packaging / signing**: the setup .exe was built by
-  `scripts/build-exe.ps1` on `windows-latest`; signing and installing it on a
-  real Windows desktop were not done. Windows-only live/desktop tests (real
-  input, model calls) were not run — `AGENTS.md` requires the person to ask for
-  those.
-- **Bridge pytest failures/errors**: 277 collection errors are Python 3.11
-  syntax (`f-string expression part cannot include a backslash` — these test
-  files require Python 3.12); the 66 failures are environment-related and
-  reproduce on the untouched base commit (e.g. `the bridge closed its output
-  before finishing`). `test_third_party_licenses.py` errors in
-  `scripts/tests` are likewise local-environment issues.
+Both were reproduced on the untouched base and with `git diff --stat ca339334 --
+bridge/` empty, i.e. `bridge/` itself is untouched; none come from the new
+defaults.
 
-## Tasks 3–6 — blocked, not invented; question delivered to Claude
+**277 errors:** 273 are collection errors from 273 test files, and 4 are
+fixture/setup errors in `tests/test_show_app.py`. Root cause:
+`bridge/openskydive_bridge/voice_decide.py:156` (and many test files) use PEP
+701 f-strings with a backslash inside the expression, e.g.
+`rf"{r'(?<!\d)' if …}"` — valid on Python 3.12+, a `SyntaxError: f-string
+expression part cannot include a backslash` on this Python 3.11 venv. The
+4 setup errors show the chain: `tests/test_show_app.py` fixture →
+`openskydive_bridge.session` → `live_openai` → `voice_overlap` →
+`voice_decide.py:156`. A few collection errors are the other 3.12-only syntax
+variants (`SyntaxError: unterminated string literal`, `invalid syntax`).
 
-- Task 2 (build/test on Windows) is **done through GitHub Actions** as described
-  above: Rust tests, clippy and the installer build all passed on
-  `windows-latest` in run `53093935254`.
-- The exact definitions of Tasks 3–6 are **not** in the workspace, the visible
-  conversation, the fork's branches, or its issues/PRs. They must not be guessed.
-  The requirements question is in `REQUIREMENTS_QUESTION.md` and was posted as
-  `cali009/Skydive` issue #1 addressed to `@claude`; the user can also paste it
-  straight into Claude.
-- Searched: `grep -r "Task 2|Task 3|Task 6|windows-safety"` in the workspace,
-  all 226 remote branch names, and `gh issue/pr list` on
-  `ThinkFlowLab/openSkydive`. No task list found.
+**66 stable failures** (by file: 23 `test_show_app.py`, 10 `test_duplex_replay.py`,
+10 `test_voice_models.py`, 4 `test_end_to_end.py`, 4 `test_jiuwen_rails.py`,
+3 `test_watch_area_linux.py`, 2 each `test_code_apps.py`, `test_code_loop_mcp.py`,
+`test_replay_bench.py`, `test_watch_area.py`, `test_watch_click.py`,
+1 `test_forced_end.py`, 1 `test_remote_control.py`) split into:
+
+1. **~50 — Python 3.12-only syntax cascades:** the same `voice_decide.py:156`
+   f-string kills the bridge subprocess or an import, seen as "the bridge
+   closed its output before finishing", `AssertionError: Traceback (most recent
+   call last)` in duplex replay, `assert ('no_picture' == 'sources_disagree')`,
+   and `SyntaxError: f-string expression part cannot include a backslash` in
+   generated code. `test_code_apps.py`'s two are PEP 695 (`type A = {}`) and
+   PEP 701 nested quotes in test data.
+2. **9 — 3.12 `tarfile` kwarg:** `voice_models.py:100`
+   `tar.extractall(work, filter="data")` raises
+   `TypeError: TarFile.extractall() got an unexpected keyword argument 'filter'`
+   on Python 3.11 (9 of the 10 `test_voice_models.py` failures; the 10th is a
+   f-string syntax cascade).
+3. **~7 — local timing/load:** `BrokenPipeError`, `queue.Empty`,
+   `DID NOT RAISE CancelledError`, `assert 9 == 8`, and a couple of
+   `sources_disagree` mismatches in `test_watch_area_linux.py` /
+   `test_remote_control.py`. plus the 5 `test_driver_reconnect.py` failures that
+   appear only in the full run and pass when rerun in isolation (66 → 71).
+4. `scripts/tests` 21 errors are unrelated: `test_third_party_licenses.py`
+   builds tiny fake crates with cargo/network; no Rust toolchain here.
+
+**Which affect Windows:** the Windows CI jobs (`bridge-windows`,
+`driver-patches` windows leg, `core-windows`) all install Python **3.12**, so
+causes 1 and 2 (3.12-only syntax and `tarfile filter=`) do **not** affect them.
+The `bridge-windows` test list overlaps our error/failure list in
+`test_windows_reliability.py`, `test_always_ask.py`, `test_saved_text.py`,
+`test_task_boundaries.py`, `test_voice_p0.py`, `test_voice_proxy.py` (collection
+errors here), `test_end_to_end.py` (1 selected test), `test_forced_end.py` (1),
+`test_watch_area.py` (2) — all from the 3.11 syntax cascade, so they should pass
+on 3.12. `test_watch_area_linux.py` is Linux-only. Cause 3 (timing/load) is
+OS-independent in principle and could surface on any runner, but the Windows
+jobs run short targeted lists rather than the whole 9000-test suite; the
+`test_driver_reconnect.py` flakiness is not in any Windows job list. None of these
+change the safety files `gate.py`, `arbiter.py`, `hands_off.py`, `scope.py`.
+
+## Task 3–6 definitions (given in chat, no issue/file)
+
+3. Audit key storage, logs, data sent to providers, MCP, update checks and build
+   downloads → `SECURITY_AUDIT.md` with file/line evidence, severity, proposed
+   fixes. Report only; no code changes.
+4. Audit npm, Python and Rust dependencies → `DEPENDENCY_AUDIT.md` with tool
+   commands, versions, findings, proposed upgrades. No dependency changes
+   without approval.
+5. Verify OmniRoute at `http://localhost:20128/v1` with a text, an image and a
+   tool call, harmless test data; CI cannot reach the user's localhost, so
+   deliver a script. Done only when the user's results show all three.
+6. Propose prioritized improvements (safety, reliability, speed) with effort and
+   risk. No implementation.
 
 ## Open risks / notes
 
-1. **TS-side fakes and overlay fallback still encode old defaults** (left alone
-   deliberately: changing them would alter many passing TS tests and is not part
-   of the verbatim patch):
-   - `src/welcome/welcomeView.ts:351` `safetyLines` destructuring defaults
-     (`confirmRisky = false`, `confirmAll = false`).
-   - `tests/fakeSettingsApi.ts` `DEFAULTS` (`confirmRisky: false`,
-     `confirmAll: false`, `voiceApprovals: true`, `keepHistory: true`,
-     `checkUpdates: true`); `tests/fakeWelcomeApi.ts:45-46`
-     (`confirmRisky = false`, `confirmAll = false`).
-   - `src/core/overlayState.ts:98` `chosenIn` uses
-     `settings.voiceApprovals !== false` ("on unless turned off"), and
-     `initialState` at line ~495 has `voiceApprovals: true`. In production the
-     Rust layer serializes a full `Settings` object, so `voiceApprovals: false`
-     reaches the overlay; the fallback only matters for a partial/null settings
-     object and is worth revisiting for the "settings cannot be read" case.
-2. **User-facing docs still describe the old defaults**: `README.md` (lines
-   407, 423, 563, 615), `README.zh-CN.md` (lines 375, 385),
-   `docs/using.md:56`, `docs/privacy.md:349,615`, `docs/live-voice.md:548`
-   say Normal mode / History / voice approvals / daily update checks are on or
-   default, and tell the reader to "turn on *Ask before every click or keystroke*"
-   when it is now on by default. Not changed here to avoid guessing at Tasks 3–6.
-3. **Behavioural consequences of the new defaults:** `confirm_all: true` asks
-   before every click/keystroke until the user changes it; `voice_approvals: false`
-   disables spoken yes/no approvals; `check_updates: false` stops the daily
-   GitHub update check. Confirm these are intended as product defaults.
-4. **Fork remote** (`fork` → ThinkFlowLab/openSkydive) is local-only; nothing
-   was pushed. No commits, pushes, merges, releases, or force-pushes.
-5. Per repo rules (AGENTS.md): safety behaviour in `gate.py`, `arbiter.py`,
-   `hands_off.py`, `scope.py` must not be weakened; keys must stay out of
-   logs/text (`redact.py`); new network destinations must be named in
-   `docs/privacy.md`.
+1. **Behavioural consequences of the new defaults:** `confirm_all: true` asks
+   before every click/keystroke until changed; `voice_approvals: false` disables
+   spoken yes/no approvals; `check_updates: false` stops the daily GitHub update
+   check; `keep_history: false` writes no History. Confirm these are intended as
+   product defaults.
+2. `bridge/.venv` is Python 3.11 while the CI jobs use 3.12; any local bridge
+   pytest result here carries the syntax/tarfile caveats above.
+3. Per `AGENTS.md`: safety behaviour in `gate.py`, `arbiter.py`,
+   `hands_off.py`, `scope.py` must not be weakened; keys stay out of logs/text
+   (`redact.py`); a new network destination must be named in `docs/privacy.md`.
+4. Fork remote (`fork` → ThinkFlowLab/openSkydive) is local-only. No merges,
+   releases or force-pushes; all commits/pushes are to
+   `arena/9a025b34-skydive`.
