@@ -434,6 +434,7 @@ describe("updates", () => {
   });
 
   it("checks for updates until switched off", async () => {
+    api.settings = { ...api.settings, checkUpdates: true };
     await open("updates");
     const input = byLabel<HTMLInputElement>("Check for updates");
     expect(input.checked).toBe(true);
@@ -1701,7 +1702,14 @@ describe("shortcuts", () => {
 describe("privacy and safety", () => {
   const asking = () => ["Normal mode", "Safe mode"].map((label) => byLabel<HTMLInputElement>(label));
 
-  it("starts in Normal mode, and Safe mode can be picked and left again", async () => {
+  it("starts in Safe mode by default", async () => {
+    await open("privacy");
+    const [normal, safe] = asking() as [HTMLInputElement, HTMLInputElement];
+    expect([normal.checked, safe.checked]).toEqual([false, true]);
+  });
+
+  it("starts in Normal mode once chosen, and Safe mode can be picked and left again", async () => {
+    api.settings = { ...api.settings, confirmRisky: false };
     await open("privacy");
     const [normal, safe] = asking() as [HTMLInputElement, HTMLInputElement];
     expect([normal.checked, safe.checked]).toEqual([true, false]);
@@ -1718,19 +1726,19 @@ describe("privacy and safety", () => {
     await open("privacy");
     api.rejectWith = "No space left on device (os error 28)";
     const [normal, safe] = asking() as [HTMLInputElement, HTMLInputElement];
-    change(safe, true);
+    change(normal, true);
     await flush();
-    expect([normal.checked, safe.checked]).toEqual([true, false]);
+    expect([normal.checked, safe.checked]).toEqual([false, true]);
     expect(root.querySelector("[data-part=asking] + .alert")?.textContent).toBe("No space left on device (os error 28)");
   });
 
-  it("asks before every step only when chosen", async () => {
+  it("asks before every step by default, and only until turned off", async () => {
     await open("privacy");
     const every = byLabel<HTMLInputElement>("Ask before every click or keystroke");
-    expect(every.checked).toBe(false);
-    change(every, true);
+    expect(every.checked).toBe(true);
+    change(every, false);
     await flush();
-    expect(api.saved.at(-1)).toMatchObject({ confirmAll: true });
+    expect(api.saved.at(-1)).toMatchObject({ confirmAll: false });
   });
 
   it("pauses for your own mouse and keyboard unless turned off", async () => {
@@ -1749,15 +1757,15 @@ describe("privacy and safety", () => {
     expect(root.textContent).not.toContain("Work in the background");
   });
 
-  it("explains voice confirmation, mishearing and speaker limitations before opt-out", async () => {
+  it("explains voice confirmation, mishearing and speaker limitations before opt-in", async () => {
     await open("privacy");
     const voice = byLabel<HTMLInputElement>("Approve confirmations by voice");
-    expect(voice.checked).toBe(true);
+    expect(voice.checked).toBe(false);
     expect(root.textContent).toContain("“Okay” and “好的” leave the question open");
     expect(root.textContent).toContain("Voice can mishear you and cannot identify speakers");
-    change(voice, false);
+    change(voice, true);
     await flush();
-    expect(api.saved.at(-1)).toMatchObject({ voiceApprovals: false });
+    expect(api.saved.at(-1)).toMatchObject({ voiceApprovals: true });
   });
 
   it("lets Windows users opt into background input independently of pausing for their own input", async () => {
@@ -2071,27 +2079,27 @@ describe("a change that is refused or still being saved", () => {
     await open("privacy");
     const answer = holdSaves();
     const [every, history] = [byLabel<HTMLInputElement>("Ask before every click"), byLabel<HTMLInputElement>("Keep history")];
-    change(every, true);
-    change(history, false);
+    change(every, false);
+    change(history, true);
     await flush();
     await answer();
-    expect([every.checked, history.checked]).toEqual([true, false]);
+    expect([every.checked, history.checked]).toEqual([false, true]);
     await answer();
-    expect(api.settings).toEqual({ ...DEFAULTS, confirmAll: true, keepHistory: false });
-    expect([every.checked, history.checked]).toEqual([true, false]);
+    expect(api.settings).toEqual({ ...DEFAULTS, confirmAll: false, keepHistory: true });
+    expect([every.checked, history.checked]).toEqual([false, true]);
   });
 
   it("puts only the refused one of two changes back, and its reason stays", async () => {
     await open("privacy");
     const answer = holdSaves();
     const [every, history] = [byLabel<HTMLInputElement>("Ask before every click"), byLabel<HTMLInputElement>("Keep history")];
-    change(every, true);
-    change(history, false);
+    change(every, false);
+    change(history, true);
     await flush();
     await answer("disk full");
     await answer();
-    expect(api.settings).toEqual({ ...DEFAULTS, keepHistory: false });
-    expect([every.checked, history.checked]).toEqual([false, false]);
+    expect(api.settings).toEqual({ ...DEFAULTS, keepHistory: true });
+    expect([every.checked, history.checked]).toEqual([true, true]);
     expect(beside(every)).toBe("disk full");
   });
 
@@ -2099,12 +2107,12 @@ describe("a change that is refused or still being saved", () => {
     await open("privacy");
     const answer = holdSaves();
     const every = byLabel<HTMLInputElement>("Ask before every click");
-    change(every, true);
     change(every, false);
+    change(every, true);
     await flush();
     await answer();
     await answer();
-    expect([every.checked, api.settings.confirmAll]).toEqual([false, false]);
+    expect([every.checked, api.settings.confirmAll]).toEqual([true, true]);
   });
 
   it("keeps two shortcuts recorded before the first is saved", async () => {

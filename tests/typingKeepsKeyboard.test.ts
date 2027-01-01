@@ -41,6 +41,7 @@ function overlay(): void {
     clock: () => 0,
     newTaskId: () => `t${++id}`,
     openPane: () => {},
+    preferences: { voiceApprovals: true },
   });
   say({ type: "live_voice", voice_provider: "qwen", on: true, connected: true, spent_usd: 0, reason: "" });
 }

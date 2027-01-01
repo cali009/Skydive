@@ -67,7 +67,7 @@ const build = (): void => {
     transport: { send: (command) => void sent.push(command), onEvent: (listener) => { deliver = listener; return () => {}; } },
     render: (state: OverlayState) => voice.update(state),
     clock: () => 0, newTaskId: () => "t1", openPane: () => {}, voiceOnOpen: async () => "gemini",
-    dictationHears: () => voice.hearing,
+    dictationHears: () => voice.hearing, preferences: { voiceApprovals: true },
   });
 };
 beforeEach(() => {

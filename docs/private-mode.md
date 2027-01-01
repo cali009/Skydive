@@ -47,8 +47,8 @@ and after a change in Settings. While a task or its result is on the bar, that w
   you save replaces the file.
 - **When openSkydive may not read or replace the file**, no change can be saved. Give your account access to the file and
   its folder, then start openSkydive again. Or move the file away and choose again in Settings, which makes a new file.
-  If you start openSkydive again before that, it uses its defaults: Private mode off, "Ask before every click" off and
-  History on.
+  If you start openSkydive again before that, it uses its defaults: Private mode off, "Ask before every click" on,
+  voice approvals off and History off.
 
 After you repair the file by hand, open the bar. The bar, the windows and the agent then all use the repaired file. The same
 holds for any other edit of the file by hand. The first change you save after the damage keeps the file it replaces as

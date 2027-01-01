@@ -1111,7 +1111,7 @@
       "goesOn": "openSkydive goes on with the choices it had before.",
       "careful": "openSkydive started with Private mode on, and no task starts until you change that in Settings → Privacy and safety. Check your model and other choices too.",
       "copied": "{used} {unread} A copy of it is kept as {copy}, and saving a change replaces it. If you repair the file, openSkydive uses it the next time you open the bar.",
-      "blocked": "{used} No change can be saved yet: openSkydive cannot read and replace settings.json ({error}). Give your account access to the file and its folder, then start openSkydive again. Or move the file away and choose again in Settings, which makes a new file. If you start openSkydive again before that, it uses its defaults: Private mode off, “Ask before every click” off and History on."
+      "blocked": "{used} No change can be saved yet: openSkydive cannot read and replace settings.json ({error}). Give your account access to the file and its folder, then start openSkydive again. Or move the file away and choose again in Settings, which makes a new file. If you start openSkydive again before that, it uses its defaults: Private mode off, “Ask before every click” on, voice approvals off and History off."
     },
     "dictation": {
       "off": "Dictation is off on this Mac. Turn it on in System Settings → Keyboard → Dictation, then reopen openSkydive. You can type instead.",

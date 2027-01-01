@@ -346,13 +346,14 @@ openSkydive's own files are in its application data, a folder named `dev.thinkfl
 - The alarm window uses Tauri's `core:event:allow-listen` permission to receive settings updates and a signal
   when reminders change. The signal has no reminder text. The desktop checks the window label before returning
   reminders or applying a button press.
-- **History** stays on your computer and keeps no screenshots. It is on by default. For each finished task it keeps your
+- **History** stays on your computer and keeps no screenshots. It is off by default. When it is on, for each finished task it keeps your
   request in full, the mode, how the task ended, the agent's summary, the number of steps, the time and the duration.
   The desktop skips reminder requests and timer lists in English and Chinese. It also skips retries and follow-ups
   to those requests. A phrase that looks like a reminder can stay out of history even if the command fails.
   The summary can name what was on your screen. The file is plain text and has no size limit; Settings shows
   the latest 200 tasks. Private mode writes nothing to it, and a task begun in Private mode is never written, whatever is
-  switched later. Turning off **Settings → Privacy and safety → Keep history** stops new entries and keeps the old ones.
+  switched later. Turning on **Settings → Privacy and safety → Keep history** starts new entries; turning it off again
+  stops new entries and keeps the old ones.
   **Settings → History → Clear history** deletes the file.
 - **The connection file for other agents**, `mcp.json`, exists only after you turn on *Let other agents use openSkydive
   (MCP)*. It has the port of the local socket and a token. A program that can read the file can start tasks and drive
@@ -523,9 +524,9 @@ openSkydive's own files are in its application data, a folder named `dev.thinkfl
   login or checks your stars. The overlay stores a local count of up to three successful Act or Background tasks
   that you started with a model. After it shows the link in an expanded result or you click it in Settings, it
   stores only `shown` in that preference. Clearing the app’s web storage resets the preference.
-- **The update check** is one GET request to `api.github.com` for the latest release, at launch, once a day, when you
-  turn the check on and when you click **Check now**. It has the user agent `openSkydive-update-check` and nothing else about you. GitHub sees your IP
-  address, as any server you connect to does. Turn it off in Settings → Updates; **Check now** still asks when you click it.
+- **The update check** is off by default. With it on, it is one GET request to `api.github.com` for the latest release,
+  at launch, once a day, when you turn the check on and when you click **Check now**. It has the user agent `openSkydive-update-check` and nothing else about you. GitHub sees your IP
+  address, as any server you connect to does. Turn it on or off in Settings → Updates; **Check now** still asks when you click it, even with the daily check off.
 - **Installing an update** happens only when you click **Install and restart**. The app then downloads `latest.json`
   and the new version from `github.com`, which redirects to `release-assets.githubusercontent.com`. The requests have
   the user agent `tauri-plugin-updater` with its version and nothing else about you. The file is checked with the key
@@ -612,7 +613,7 @@ openSkydive's own files are in its application data, a folder named `dev.thinkfl
     Qwen receives the task state (idle or running) with each reply request. With `voice_screen` on (below), while a
     task runs, it also gets before a sentence a status line with the task's step count and the title of its last
     step (written by the task's model from what is on your screen, so it can name what is there). Prior session summaries stay local for Qwen. [Limits and pricing](qwen-omni-live.md).
-    With **Settings → Privacy and safety → Approve confirmations by voice** on (on by default; turn it off to answer only by clicking), while a question is on screen
+    With **Settings → Privacy and safety → Approve confirmations by voice** on (off by default; turn it on to answer aloud, leave it off to answer only by clicking), while a question is on screen
     Qwen is also told that one is open, and may answer it with its one tool, `intent` (kind answer, allow or deny,
     with your words quoted); with `voice_screen` on it also gets the question's words (written from what is on your
     screen) as a status line before a sentence. The answer counts only if the quoted words are the whole of what you

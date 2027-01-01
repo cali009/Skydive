@@ -53,7 +53,7 @@ notes change no confirmation. *Never send notes* keeps them stored and sends non
 
 Pick one in Settings → Privacy and safety. A choice you saved before stays as it was.
 
-- **Normal mode** (the default) does what you asked without asking again, also when it sends, pays, moves a file to
+- **Normal mode** (not the default; pick it in Settings) does what you asked without asking again, also when it sends, pays, moves a file to
   the Trash or the Recycle Bin, or **runs a command in a terminal or the Run dialog**. It still asks before it deletes
   something for good, and before it pays when you did not say both how much and to whom. On Windows it also asks once
   before the agent presses a shortcut with Ctrl or Alt, such as Ctrl+S, on your keyboard in the app in front;
@@ -71,9 +71,10 @@ Pick one in Settings → Privacy and safety. A choice you saved before stays as 
   or typed in a window since it was read, openSkydive reads it again before it judges the next step there, and asks
   you when that fails. The model can still miss one. With no model to ask, as with a brain that runs over a live
   connection, openSkydive asks as in Safe mode.
-- **Safe mode** asks as well before a step that looks like sending, deleting or paying, before input that may run a
-  command unless the agent says it is harmless, before a step that takes over the real mouse and keyboard, and each time
-  repeated clicking starts.
+- **Safe mode** (the default) asks as well before a step that looks like sending, deleting or paying, before input that
+  may run a command unless the agent says it is harmless, before a step that takes over the real mouse and keyboard,
+  and each time repeated clicking starts. *Ask before every click or keystroke* is on by default too, so a new install
+  asks before every step; turn either off in Settings → Privacy and safety if you want fewer questions.
 
 After a no, the step stays not done until you say something new. In the same task, your model is asked whether each later step
 that clicks, types or deletes is the same thing in another way; such a step does not run, and you are not asked again. Known limits:
@@ -168,8 +169,8 @@ Private mode holds.
 
 This is about Safe mode, except where it says otherwise. For most apps, openSkydive judges whether a step is risky
 from the words the agent uses to describe it and from the keys it presses. This catches most risky steps and misses some. Overwriting a file and closing without saving count as risky; a button that says
-only Replace does not, as in find and replace. For a hard guarantee, turn on Settings → Privacy and safety → *Ask before
-every click or keystroke*. With it on, every step that changes anything waits for you. On macOS and Windows, a save,
+only Replace does not, as in find and replace. For a hard guarantee, leave Settings → Privacy and safety → *Ask before
+every click or keystroke* on (it is on by default). With it on, every step that changes anything waits for you. On macOS and Windows, a save,
 submit or send that an edit request does not name asks as well.
 
 Normal mode closes a window without asking. If the app has several and you asked for one, it closes the one used

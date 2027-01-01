@@ -54,9 +54,9 @@ signed yet. It has no **Run anyway** button and no exception for a single app.
 
 ## Updates
 
-Once at launch and once a day after, openSkydive asks GitHub for the latest
-[release](https://github.com/ThinkFlowLab/openSkydive/releases). When it is newer than the version you run, the
-tray menu shows **Update available: vX.Y.Z** and Settings → Updates offers it. Turn the check off in Settings →
+With **Check for updates** on (off by default), openSkydive asks GitHub for the latest
+[release](https://github.com/ThinkFlowLab/openSkydive/releases) once at launch and once a day after. When it is newer than the version you run, the
+tray menu shows **Update available: vX.Y.Z** and Settings → Updates offers it. Turn the check on or off in Settings →
 Updates → *Check for updates*.
 
 - **Install and restart** downloads the new version, checks its signature, replaces the app and opens it again. Nothing

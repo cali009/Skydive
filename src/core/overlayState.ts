@@ -95,7 +95,7 @@ export type Chosen = Pick<OverlayState, "sharing"> & Partial<Pick<OverlayState, 
 
 export function chosenIn(settings: Pick<Settings, "micOn" | "privateMode" | "privateApp"> & VoiceSettings): Chosen {
   const { micOn, privateMode, privateApp, voicePictures = {}, model, pauseOnInput, uiLanguage } = settings;
-  const voiceApprovals = settings.voiceApprovals !== false; // on unless turned off (settings from before it: on)
+  const voiceApprovals = settings.voiceApprovals === true; // off unless turned on (settings from before it: off)
   const demo = model === undefined ? {} : { demo: isDemoModel(model) };
   const pause = pauseOnInput === undefined ? {} : { pauseOnInput };
   const uiLocale = uiLanguage === undefined ? {} : { uiLocale: resolveUiLocale(uiLanguage) };
@@ -492,7 +492,7 @@ export function initialState(preferences: Preferences = {}): OverlayState {
     mode: "act",
     agentsMode: undefined,
     micOn: true,
-    voiceApprovals: true,
+    voiceApprovals: false,
     voiceSound: true,
     voicePictures: {},
     talk: DICTATION,

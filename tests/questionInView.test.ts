@@ -335,7 +335,7 @@ describe("a spoken yes to a question in the panel", () => {
     controller = new Controller({ transport, clock: () => 0, newTaskId: () => "t1", openPane: () => {}, render: (state) => {
       current = state;
       show(state);
-    } });
+    }, preferences: { voiceApprovals: true } });
   });
 
   afterEach(() => {

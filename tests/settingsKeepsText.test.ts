@@ -9,10 +9,10 @@ import { createSettingsView, type SettingsView } from "../src/settings/settingsV
 const KEY = "fake-key-for-a-test";
 const STORED: Settings = {
   model: { provider: "openrouter", model: "qwen/qwen4-35b-a3b" }, savedModels: [], customAddress: null, serverAddresses: {}, qwenWorkspace: null, taskModel: "configured",
-  showMascot: true, mode: "act", micOn: true, keepListening: false, confirmRisky: true, confirmAll: false,
-  pauseOnInput: true, voiceApprovals: true, voiceSource: "dictation", voiceOn: null, voicePictures: {},
-  language: "auto", backgroundInput: false, privateMode: false, privateApp: null, keepHistory: true, mcpEnabled: false,
-  shortcuts: {}, showShortcutHints: true, checkUpdates: true, setupSeen: true,
+  showMascot: true, mode: "act", micOn: true, keepListening: false, confirmRisky: true, confirmAll: true,
+  pauseOnInput: true, voiceApprovals: false, voiceSource: "dictation", voiceOn: null, voicePictures: {},
+  language: "auto", backgroundInput: false, privateMode: false, privateApp: null, keepHistory: false, mcpEnabled: false,
+  shortcuts: {}, showShortcutHints: true, checkUpdates: false, setupSeen: true,
 };
 
 let settings: Settings;

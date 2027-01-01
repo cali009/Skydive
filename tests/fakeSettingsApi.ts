@@ -15,10 +15,10 @@ export const DEFAULTS: Settings = {
   showMascot: true,
   mode: "act",
   micOn: true, keepListening: false,
-  confirmRisky: false,
-  confirmAll: false,
+  confirmRisky: true,
+  confirmAll: true,
   pauseOnInput: true,
-  voiceApprovals: true,
+  voiceApprovals: false,
   voiceSource: "dictation",
   voiceOn: null,
   voicePictures: {},
@@ -26,11 +26,11 @@ export const DEFAULTS: Settings = {
   backgroundInput: false,
   privateMode: false,
   privateApp: null,
-  keepHistory: true,
+  keepHistory: false,
   mcpEnabled: false,
   shortcuts: {},
   showShortcutHints: true,
-  checkUpdates: true, setupSeen: true,
+  checkUpdates: false, setupSeen: true,
 };
 
 /** An app that cannot install an update itself. */

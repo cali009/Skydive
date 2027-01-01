@@ -372,7 +372,7 @@ cargo run --manifest-path src-tauri/Cargo.toml --quiet -- --doctor --json
 | 模型 | 任意：OpenRouter、Anthropic、OpenAI、ChatGPT 套餐、Google、DeepSeek、Ollama、LM Studio 或兼容 OpenAI 接口的服务器 | OpenAI 的模型 |
 | 源代码 | 开放。你可以阅读、修改和复刻。 | 不开放 |
 | 模型得到什么 | 你的任务，以及智能体所操作应用的无障碍文本和截图；在 [Private mode](docs/private-mode.md) 下只有一个应用的。打开云端语音时，语音服务商会收到你说的话。 | 语音模式下的实时屏幕视频和麦克风声音 |
-| 有风险的步骤之前 | 默认的普通模式会直接运行命令，只在永久删除、付款时你没说清金额和收款人，或在 Windows 上用你的键盘按快捷键时，才尽量先问你。在安全模式（Safe mode）下，发送、删除、付款或运行并非无害的命令前，也会尽量先问你。Dry run、Guide 和 *Ask before every click or keystroke* 可以进一步限制它。 | 在发送消息或分享敏感信息前会先问你 |
+| 有风险的步骤之前 | 默认每次点击或按键前都会先问你，且安全模式（Safe mode）默认开启：每一步都等你回答。普通模式会直接运行命令，只在永久删除、付款时你没说清金额和收款人，或在 Windows 上用你的键盘按快捷键时，才尽量先问你。在安全模式（Safe mode）下，发送、删除、付款或运行并非无害的命令前，也会尽量先问你。Dry run 和 Guide 可以进一步限制它。 | 在发送消息或分享敏感信息前会先问你 |
 
 OpenAI Skydive 的信息来自 OpenAI 的[使用条件说明](https://learn.chatgpt.com/docs/features/skydive)、[Mac 指南](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac)和[发布公告](https://openai.com/index/meet-skydive/)，截至 2026 年 12 月。
 
@@ -382,7 +382,7 @@ OpenAI Skydive 的信息来自 OpenAI 的[使用条件说明](https://learn.chat
 - **语音或文字。** 面板条打开时直接说话，或者打字。说完一句话，任务就开始。打开[云端语音](docs/live-voice.md)（macOS 和 Windows，实验功能）后，可以在任务运行时说话来修改它。
 - **[两种智能体架构](#两种智能体架构)。** 你说的话转成文字，交给你选择的大脑模型；或者由一个 Gemini Live 会话直接听你说话并操作（**Streaming**，实验功能）。
 - **[四种模式](docs/using.md#modes)。** Act 会把所操作的应用切到前台来完成任务。Background 完成任务时不把应用切到前台。Dry run 显示每一步，不点击任何东西，完成后可以选择真正执行。Guide 显示每一步，由你自己操作。
-- **普通模式和安全模式。** 默认是[普通模式（Normal mode）](docs/using.md#normal-and-safe-mode)，按你说的直接做，不再确认，也会直接在终端运行命令；只在永久删除、付款时你没说清金额和收款人，或在 Windows 上用你的键盘按快捷键时，才尽量先问你。在安全模式（Safe mode）下，发送、删除、付款或运行命令前，智能体也会尽量先问你，并等你回答。两种模式都可能漏掉一些。如果需要严格保证，请打开 *Ask before every click or keystroke*。[“先问你”有多可靠？](docs/using.md#how-sure-is-asks-first)
+- **普通模式和安全模式。** 默认是[安全模式（Safe mode）](docs/using.md#normal-and-safe-mode)，*Ask before every click or keystroke* 也默认开启：智能体每一步都会先问你，并等你回答。[普通模式（Normal mode）](docs/using.md#normal-and-safe-mode)按你说的直接做，不再确认，也会直接在终端运行命令；只在永久删除、付款时你没说清金额和收款人，或在 Windows 上用你的键盘按快捷键时，才尽量先问你。在安全模式（Safe mode）下，发送、删除、付款或运行命令前，智能体也会尽量先问你，并等你回答。这些检查都可能漏掉一些。*Ask before every click or keystroke* 才是严格保证；只有想少些询问时才关掉它。[“先问你”有多可靠？](docs/using.md#how-sure-is-asks-first)
 - **停止和暂停。** Esc Esc 停止任务。在 Act 模式下，动鼠标或键盘会让它暂停，除非你关掉了这个设置。智能体正在点击或打字时，短暂碰一下可能不算：持续移动鼠标约半秒，它会立刻暂停。在 Linux（X11）上，按键、点击或滚动滚轮也会让它立刻暂停。其他情况（Windows 和 macOS 上的按键、点击和滚轮，正在拖动的步骤，以及 Wayland）会在这一步结束时暂停（前提是你还在继续操作）。
 - **[中途改变任务](docs/using.md#change-course-mid-task)。** 在它工作时输入“不是 30，改成 20”。
 - **[Private mode](docs/private-mode.md)。** 智能体只在你选择的一个应用里工作。openSkydive 会在每一步运行前检查它的代码。故意绕过检查的代码仍可能接触到其他应用。
@@ -486,7 +486,7 @@ flowchart TB
 - **云端语音**：给应用提供 Gemini 密钥并下载语音模型后，打开面板条时 Gemini 就会开始听，除非 **Settings → Voice** 里选中了 **Dictation**（旧版本保存的设置可能已选中它）。没有这些条件时，或使用其他服务商时，它默认关闭，由你打开。你没有关掉的云端语音，会在下次打开面板条时重新开始。它会把你说的话发送给你选择的服务商：Google、OpenAI、OpenRouter（它会转发给 OpenAI）或阿里云。使用需要你自行配置的 **Local ASR + Chat** 时，语音在你的电脑上转成文字，发送给你选择的聊天服务器的是文字，不是声音。除非你静音，任务结果和需要你确认的问题也会发送给 Google，用来朗读。只有你打开相应选项时，屏幕图片才会一起发送。GPT-Live 预览需要从源码启动，它在连接期间会一直发送麦克风的声音。
 - [天气预报](docs/privacy.md#optional-weather-forecasts)默认关闭。开启后，应用会在 Act 模式下将你查询的城市的大致经纬度发送给挪威气象局（MET Norway）。
 - **其他智能体通过 MCP 连接**的功能默认关闭。它们会得到步骤标题、问题和结果，其中可能提到你屏幕上的内容。自己驱动操作的智能体还会得到它的步骤返回的截图和文字。它们得到的内容也会发送给它们自己的模型服务商。
-- **GitHub** 会在应用启动时和之后每天收到一次请求，用来检查更新；你点击 **Check now** 时也会收到一次。每天的检查可以关掉。只有在你点击 **Install and restart** 或 **Download** 时才会下载新版本。
+- **GitHub**：开启 **Check for updates**（默认关闭）后，应用启动时和之后每天会收到一次请求，用来检查更新；你点击 **Check now** 时也会收到一次。每天的检查可以再次关掉。只有在你点击 **Install and restart** 或 **Download** 时才会下载新版本。
 - **你的密钥**只会发送给它所属的服务商，或你设置的网关（[models](docs/models.md)）。
 
 **智能体输入的文字会以明文保存在你的电脑上，包括密码。** computer-use 驱动会把它写到你的用户文件夹下的 `.computer-use/logs`，在 Private mode 下也一样。这份日志还保存每一步的代码，以及智能体从你的窗口读到的标题和文字。openSkydive 没有关闭它的设置，这些文件会一直保留，直到你删除它们。
@@ -519,7 +519,7 @@ flowchart TB
 
 ### 它会点到我不想点的东西吗？
 
-它可能会出错。默认的普通模式按你说的直接做，不再确认，也会直接运行命令。在安全模式下（在设置的 Privacy and safety 里选），智能体在发送、删除或付款前会尽量先问你，但这项检查会漏掉一些有风险的步骤。如果需要严格保证，请打开 *Ask before every click or keystroke*。Dry run 显示每一步，不点击任何东西；**Esc Esc** 随时可以停止任务。见[“先问你”有多可靠？](docs/using.md#how-sure-is-asks-first)
+它可能会出错。默认每次点击或按键前都会先问你，你能先看到每一步。普通模式按你说的直接做，不再确认，也会直接运行命令。在安全模式下（默认开启，在设置的 Privacy and safety 里选），智能体在发送、删除或付款前会尽量先问你，但这项检查会漏掉一些有风险的步骤。*Ask before every click or keystroke* 才是严格保证；请保持开启。Dry run 显示每一步，不点击任何东西；**Esc Esc** 随时可以停止任务。见[“先问你”有多可靠？](docs/using.md#how-sure-is-asks-first)
 
 ### 它用什么语言回答？
 

@@ -823,7 +823,7 @@ describe("getting started polish", () => {
     expect(title()).toBe("You're set");
     expect(root.textContent).toContain("In Act mode, moving your mouse or typing pauses it");
     expect(root.textContent).toContain("in Background mode, only during steps that take over input");
-    expect(root.textContent).toContain("pick Safe mode in Settings");
+    expect(root.textContent).toContain("Asks before every click or keystroke");
     expect(root.textContent).toContain("Dry run or Guide");
     await click("Open the panel");
     expect(api.closed).toBe(true);
@@ -835,6 +835,7 @@ describe("getting started polish", () => {
     api.keyFound = true;
     api.pauseOnInput = false;
     api.confirmRisky = false;
+    api.confirmAll = false;
     await start();
     const tips = (): string => root.querySelector(".how")?.textContent ?? "";
     expect(tips()).toContain("Esc twice to stop");
@@ -860,6 +861,7 @@ describe("getting started polish", () => {
     api.platform = () => platform;
     api.pauseOnInput = false;
     api.confirmRisky = false;
+    api.confirmAll = false;
     await start();
     await click("Not now");
     expect(title()).toBe("Almost set");

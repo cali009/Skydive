@@ -118,6 +118,7 @@ describe("a question", () => {
   });
 
   it("answered too early by voice opens, so that the person sees what is left", () => {
+    bar = new WholeBar({ voiceApprovals: true });
     bar.do({ type: "open" });
     bar.cloudVoice();
     bar.run();

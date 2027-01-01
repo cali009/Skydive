@@ -43,6 +43,8 @@ beforeEach(() => {
     clock: () => now,
     newTaskId: () => `t${++id}`,
     openPane: (pane) => opened.push(pane),
+    // Voice approvals are off by default now; these tests exercise the switch when it is on.
+    preferences: { voiceApprovals: true },
   });
 });
 afterEach(() => vi.useRealTimers());
@@ -1567,7 +1569,15 @@ describe("cloud voice", () => {
     const asked = (id = "c1", preview?: string): void =>
       transport.deliver({ type: "confirm", task: "t1", id, question: "Send?", allow: "Send", ...(preview === undefined ? {} : { preview }) });
 
-    it("is on by default, and asks the bridge for them only with the switch on and only for Qwen and Gemini", () => {
+    it("is off by default, so an ear that starts gets no spoken answers", () => {
+      const bare = new Controller({ transport, render: (state) => shown.push(state), clock: () => now, newTaskId: () => "t1", openPane: () => {} });
+      expect(last().voiceApprovals).toBe(false);
+      bare.handle({ type: "open" });
+      bare.handle({ type: "toggleLiveVoice", provider: "qwen" });
+      expect(transport.sent.at(-1)).toEqual({ type: "set_live_voice", on: true, ui: ["voice_number"], voice_provider: "qwen" });
+    });
+
+    it("asks the bridge for them only with the switch on and only for Qwen and Gemini", () => {
       expect(last().voiceApprovals).toBe(true);
       approvals(false);
       controller.handle({ type: "open" });
@@ -1974,7 +1984,7 @@ describe("the voice that starts with the bar", () => {
 
   it("starts when the person opens the bar, without a picture of the screen", async () => {
     await opens();
-    expect(turnedOn()).toEqual([{ type: "set_live_voice", on: true, ui: ["voice_number"], voice_provider: "gemini", voice_answers: true }]);
+    expect(turnedOn()).toEqual([{ type: "set_live_voice", on: true, ui: ["voice_number"], voice_provider: "gemini" }]);
     expect(last().liveVoice.opening).toBe("gemini");
   });
 

@@ -1620,7 +1620,7 @@ mod tests {
                 let told = store.untold_problem().unwrap().to_string();
                 assert!(told.contains("No change can be saved yet") && !told.contains("saving a change"), "{told}");
                 assert!(told.contains("Give your account access") && told.contains("move the file away"), "{told}");
-                assert!(told.contains("Private mode off, “Ask before every click” off and History on"), "{told}");
+                assert!(told.contains("Private mode off, “Ask before every click” on, voice approvals off and History off"), "{told}");
                 assert_on_the_private_side(&store.load(), "until then");
                 assert!(store.save(&store.load()).is_err());
 
