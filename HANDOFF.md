@@ -1,8 +1,10 @@
 # HANDOFF — openSkydive Windows safety work
 
-## Status: Tasks 1, 2, 2b and 3 done and pushed; approved Option A (the full
-Windows checks) done and pushed at `6b707c40`. STOPPING FOR REVIEW. Task 4 not
-started; F-01/F-02/F-04 fixes not started.
+## Status: Tasks 1, 2, 2b, 3 and Option A done and pushed; **Task 4 done
+(report only), STOPPING FOR REVIEW**. Full dependency findings, tool commands and
+versions are in `DEPENDENCY_AUDIT.md`; the Windows failure baseline, merge gate
+and `_read_within` design are in this file (§ Task 4) and in that report's
+"Handoff" section. F-01/F-02/F-04 fixes not started.
 
 The user supplied the full task definitions in chat (there is no issue or file for
 them). Work proceeds in order with a review stop after each: 2b → 3 → 4 → 5 → 6.
@@ -351,7 +353,116 @@ removed or skipped. No fix was attempted: this step was report-and-classify only
   runs that suite on Windows), so "present upstream" is established by
   byte-identical code and two identical attempts, not by an upstream CI run.
 - No `scripts/test.sh` as a whole; no dependency changes; no F-01/F-02/F-04
-  fixes (F-02 needs a design proposal first); **Task 4 not started**.
+  fixes (F-02 needs a design proposal first); **Task 4 was not started at the
+  time of that report** (see the Task 4 section below).
+
+## Task 4 — dependency audit + Windows failure baseline: DONE (report only), STOPPING FOR REVIEW
+
+Deliverable: `DEPENDENCY_AUDIT.md` (tool commands and versions, npm/Python/Rust
+findings, proposed upgrades, and a "Handoff" section with the full baseline
+table, merge gate and `_read_within` design). This section is the handoff summary;
+the report has the per-entry evidence. **No dependency, manifest, lock, workflow
+or source file was changed.** Nothing was installed into the project; audit
+scratch files are in `/tmp` only.
+
+Audit results: `npm audit --package-lock-only` → 0 vulnerabilities over 128
+locked packages; lock is behind only for TypeScript (7.0.2→7.1.2) and Vite
+(8.4.4→8.4.6), both allowed by the declared ranges. Python has **no lock file**;
+`pip-audit 2.10.1` on synthetic declared-lower-bound pins found 47 unique
+advisories in 7 packages, and on the top-of-allowed-range pins exactly one,
+`pillow 13.0.0` / `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`, no fix published,
+already documented in `scripts/computer-use-patches/0006-use-pillow-13.patch`).
+Rust could not be checked with `cargo audit` (no Rust toolchain / crates.io
+access): a custom semver-ish matcher over `Cargo.lock` (524 packages) against
+RustSec advisory-db `013a20c6…` returned 7 hits — 3 `zbus 4.4.0` DoS
+advisories, 3 informational "unmaintained" (`zvariant`, `zbus_names`,
+`zvariant_derive`), and 1 likely false positive (`zvariant`,
+`RUSTSEC-2026-0741`) — all on the Linux `keyring → secret-service → zbus` path.
+Proposed upgrades are listed in the report; none applied. Explicitly **not
+audited**: `cargo audit`/`cargo tree`, a resolved Python environment, OSV,
+Windows-only `pywin32`, the pinned computer-use tree's transitives, CI-only
+unpinned packages, GitHub Actions pins, `npm ls`, any dynamic verification.
+The Rust matcher is not `cargo audit`; its hits need confirmation.
+
+### Baseline — 17 upstream test failures + 1 teardown error, by name
+
+These appeared with the **same error signature in all three** full Python 3.12
+pytest runs (`53105704886` attempts 1 and 2, `53113316452`). Classification is
+"test/CI environment problem" or "real Windows runtime bug", with evidence in
+the report's handoff table; cp1252 and `.EXE` casing are held as **possible
+runtime bugs until shown otherwise**.
+
+| # | Test (file:line / error name) | Class |
+|---|---|---|
+| 1 | `tests/test_doctor.py::test_the_installed_drivers_folder_is_asked_and_a_checkouts_is_not[raise SystemExit('needs python3 3.11')-needs python3 3.11]` (`:483`), `[WinError 2]` wording | Test/CI environment |
+| 2 | `tests/test_doctor.py::test_a_system_without_that_python_says_so` (`:494`), `[WinError 2]` wording | Test/CI environment |
+| 3 | `tests/test_file_tasks.py::test_a_run_is_right_by_the_disk_and_not_by_what_the_agent_says` (`:592`), cp1252 `UnicodeEncodeError`, `qa/demo/run_demo.py:1123` | **Possible real Windows runtime bug** |
+| 4 | `tests/test_file_tasks.py::test_a_picture_that_comes_with_a_question_is_not_written_to_the_record` (`:618`), same cp1252 write | **Possible real Windows runtime bug** |
+| 5 | `tests/test_file_tasks.py::test_a_skipped_run_does_not_hide_the_runs_that_were_made` (`:631`), `UnicodeDecodeError` byte 0x96, `qa/demo/summarize_demo.py:250` | **Possible real Windows runtime bug** |
+| 6 | `tests/test_file_tasks.py::test_the_report_says_in_english_how_the_agent_ended_and_what_the_check_found` (`:648`), same decode | **Possible real Windows runtime bug** |
+| 7 | `tests/test_file_tasks.py::test_an_office_run_opens_a_fresh_file_closes_the_app_and_then_reads_the_file[excel-filter-<lambda>]` (`:886`), cp1252 | **Possible real Windows runtime bug** |
+| 8 | `tests/test_first_look.py::test_the_app_the_request_names_is_read_first_through_the_model_s_own_checks` (`:227`), extra `_read_within: 6000` | Test/CI environment (patched-driver metadata) |
+| 9 | `tests/test_instant_pages.py::test_selected_browser_uses_the_same_isolated_profile_in_both_windows[brave]` (`:415`), `.EXE` vs `.exe` | **Possible real Windows runtime bug** |
+| 10 | `tests/test_listing_driver_print.py::test_the_first_look_reads_the_app_the_request_names_whatever_the_driver_prints[prints-itself]` (`:93`), extra `_read_within: 6000` | Test/CI environment |
+| 11 | `tests/test_listing_driver_print.py::test_the_first_look_reads_the_app_the_request_names_whatever_the_driver_prints[prints-nothing]` (`:93`), extra `_read_within: 6000` | Test/CI environment |
+| 12 | `tests/test_open_first.py::test_open_and_work_the_brain_starts_with_the_app_open_and_read_and_is_told_so` (`:192`), extra `_read_within: 6000` | Test/CI environment |
+| 13 | `tests/test_session.py::test_using_the_mouse_pauses_before_a_click_and_resume_carries_on[step0]` (`:762`), missing `resumed` event | Test/CI environment |
+| 14 | `tests/test_session.py::test_using_the_mouse_pauses_before_a_click_and_resume_carries_on[step1]` (`:762`), same | Test/CI environment |
+| 15 | `tests/test_session.py::test_resume_starts_a_new_grace_period` (`:773`), `1 == 2` fake `Hands.starts` | Test/CI environment |
+| 16 | `tests/test_session.py::test_a_follow_up_while_paused_for_your_hands_means_the_step_does_not_run` (`:1909`), `Scripted._runs.pop(0)` `IndexError` | Test/CI environment |
+| 17 | `tests/test_slow_click.py::test_the_page_opens_in_a_window_of_its_own_on_each_system[linux-linux-chrome-shows2-True]` (`:388`), missing `--force-renderer-accessibility` | Test/CI environment |
+| 18 | `ERROR at teardown of test_a_follow_up_while_paused_for_your_hands_means_the_step_does_not_run` (`tests/conftest.py:183`), `failed.reason: pop from empty list` | Test/CI environment (consequential to #16) |
+
+Totals: 12 test/CI-environment entries, 6 possible real Windows runtime bugs not
+ruled out; **no entry is claimed as a confirmed runtime bug**. None was caused by
+our changes (`git diff --name-only ca339334..HEAD` has no `bridge/`, `qa/`,
+`scripts/` or `tests.yml` path).
+
+### Flaky tests — reported separately, never skipped or loosened
+
+- `tests/test_one_session.py::test_the_words_wait_until_the_model_has_the_picture`
+  (`:1551`): `asked - shown = 0.187` vs `>= 0.19`; failed attempt 1 and docs
+  run, passed attempt 2.
+- `tests/test_x11.py::test_active_window_notifications[after|unrelated|gap|timeout|lost]`
+  (`:188`, `:207`): `remaining = 0.20000000000004547 <= 0.2` (`x11.py:249`);
+  5 parametrizations failed on attempt 2 only.
+
+### Merge gate (decision rule, no implementation)
+
+- The **five main jobs must be green**: `core-windows`, `windows-exe`,
+  `overlay-windows`, `bridge-windows`, `driver-patches-windows`.
+- `bridge-pytest-312` must have **no failure outside the baseline**: compare
+  nodeid **and** error text from `pytest-312.xml` /
+  `logs/bridge-pytest-312.txt`; any new nodeid, collection/teardown error, or
+  **changed error for a baseline test counts as new**, even when the nodeid is
+  already in the baseline. Known flaky signatures are accounted for in the
+  separate list above.
+- This is a comparison rule, **not** `continue-on-error`, not an ignored exit
+  code, not a shortened test list, no skip/xfail/retry/threshold widening.
+  Every test still runs and logs are still uploaded; the workflow's own
+  conclusion stays red while the baseline exists — the gate decision comes from
+  the baseline-aware comparison. Flaky failures are reported separately in each
+  handoff with their run IDs.
+
+### `_read_within` — design proposal only
+
+`DEPENDENCY_AUDIT.md` § "Handoff" gives the full D-RW design: one capability
+source (`offers_read_within()`), one injection point
+(`RealAgent._with_read_within`, first look only, non-negative int ms), test
+fakes stripping the documented hidden-argument set and recording hidden metadata
+in a separate field, a capability matrix covering both True/False branches in
+CI, no hidden key in logs/sentences/authorizer text, and verification commands
+after approval. Alternatives rejected: remove the deadline, always send the key,
+or add a product env override. **No code, test or workflow change was made**;
+the four `_read_within` baseline failures remain unfixed.
+
+### What I did not run (Task 4)
+
+No `cargo audit`/`cargo tree`/`cargo deny`, no `npm ci`/`npm ls`, no `pip
+install`/`pip list` against a resolved project environment, no OSV query, no
+Windows-only package check, no `actionlint`, no new CI run, no dependency or
+workflow change, no F-01/F-02/F-04 fixes, no OmniRoute script or Task 6
+proposal. `CLAUDE_REPORT.md` was regenerated for this step.
 
 ## Task 3–6 definitions (given in chat, no issue/file)
 
