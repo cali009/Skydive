@@ -2159,7 +2159,9 @@ mod tests {
 
     #[test]
     fn private_mode_counts_from_the_edit_by_hand_and_until_it_is_no_longer_in_force() {
-        let (open, private) = (Settings::default(), Settings { private_mode: true, ..Settings::default() });
+        // History is off by default now; the check needs a file that keeps it, so hides_history is meaningful here.
+        let open = Settings { keep_history: true, ..Settings::default() };
+        let private = Settings { private_mode: true, ..open.clone() };
         let in_force = InForce::new(open.clone());
         assert!(!in_force.is_behind(&open) && !in_force.is_private(&open) && !in_force.hides_history(&open));
         assert!(in_force.is_behind(&private) && in_force.is_private(&private) && in_force.hides_history(&private));

@@ -98,6 +98,16 @@ Two GitHub limits found while setting this up:
 A `push`-triggered workflow in the branch itself avoids both limits, so the
 Windows checks run on the commit that is pushed here.
 
+**First run** (`53092099633`, commit `8807d57e`): `windows-exe` **succeeded**
+(`scripts/build-exe.ps1`, setup .exe uploaded as an artifact); `core-windows`
+**failed** at `settings::tests::private_mode_counts_from_the_edit_by_hand_and_until_it_is_no_longer_in_force`
+(`src/settings.rs:2164`): `InForce::hides_history` is true when
+`!file.keep_history`, and the new default `keep_history: false` made the opening
+assertion `!in_force.hides_history(&open)` false. 595 passed, 1 failed, 2
+ignored of 598 tests. Fixed by giving that test an explicit
+`Settings { keep_history: true, ..Settings::default() }` baseline (the test is
+about `InForce`, not about defaults); the fix is checked by the next Windows run.
+
 ## Commands run and results
 
 | Command | Result |
