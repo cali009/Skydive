@@ -1,6 +1,6 @@
 # HANDOFF — openSkydive Windows safety work
 
-## Status: Tasks 1, 2 and 2b done and pushed; STOPPING FOR REVIEW after 2b. Tasks 3–6 not started.
+## Status: Tasks 1, 2, 2b and 3 done and pushed; STOPPING FOR REVIEW after Task 3. Tasks 4–6 not started.
 
 The user supplied the full task definitions in chat (there is no issue or file for
 them). Work proceeds in order with a review stop after each: 2b → 3 → 4 → 5 → 6.
@@ -214,11 +214,53 @@ jobs run short targeted lists rather than the whole 9000-test suite; the
 `test_driver_reconnect.py` flakiness is not in any Windows job list. None of these
 change the safety files `gate.py`, `arbiter.py`, `hands_off.py`, `scope.py`.
 
+## Task 3 — security audit: DONE (report only)
+
+Deliverable: **`SECURITY_AUDIT.md`** (static review at `2991ca04`, no code, dependency or workflow
+changes). Every finding is marked **Confirmed** or **Suspected** with severity, file/line evidence and a
+proposed fix. Scope: key storage, logs, data sent to providers, MCP, update checks, build downloads.
+13 findings: F-01 older settings keep risky values (High), F-02 driver's plaintext unbounded log (High),
+F-03 history.jsonl plaintext (Medium), F-04 custom server address unvalidated (Medium), F-05 MCP token
+file Windows ACL + relocatable path (Medium), F-06 stale MCP instructions (Low), F-07 redactor blind
+spots (Low), F-08 run-log free-form fields (Low), F-09 screenshot pixels not redacted (Low), F-10
+unbounded MCP request lines (Low), F-11 keys in the bridge's environment (Low), F-12 CI update-QA
+download by TLS alone (Suspected, Low), F-13 `OPENSKYDIVE_GEMINI_URL` key/audio redirect (Low). The
+report also lists the controls that looked sound (keychain/CSP/redaction/signature checks/pinned driver)
+and states what was not run.
+
+**Older-install answer: YES, saved old values are kept.** `#[serde(default)]`
+(`src-tauri/src/settings.rs:162`) fills only *missing* keys from `Settings::default()`; a whole older file
+loads as written (`settings.rs:562-576`, `789-814`), every save writes the whole struct (`:704-711`,
+`:816-829`), and tests assert this (`:1399-1403`, `:1913-1948`). `note_version` only opens the "updated"
+Settings window (`src-tauri/src/app.rs:2027-2041`, `3025-3029`). Proposed handling: one-time
+version-gated migration via `lastVersion` that resets the five safety keys, keeps everything else, writes
+a marker and shows a notice; alternatives (prompt, document-only, unconditional rewrite) and their
+trade-offs are in `SECURITY_AUDIT.md` F-01. **No migration was implemented** (report only).
+
+**Pre-merge proposal (not executed, no workflow change):** `.github/workflows/tests.yml` jobs
+`overlay-windows` (TS/overlay), `bridge-windows`, `driver-patches` Windows leg, and a **full Python 3.12
+pytest run** are still unrun. Preferred route: **with your approval**, add jobs to the branch-push
+`.github/workflows/windows-safety.yml` that copy those exact commands plus a full 3.12 pytest job.
+Without workflow changes: run the same commands on a Windows machine/VM and post the console output.
+Local 3.12 is blocked here: `uv python install 3.12` → `invalid peer certificate: UnknownIssuer`, and
+`curl -fsSL` of that asset → `SSL_ERROR_SYSCALL` at `release-assets.githubusercontent.com:443` (not an
+allowed host); `UV_NATIVE_TLS=1` did not help. The existing `bridge/.venv` is 3.11. Exact commands and
+the suggested merge gate are in `SECURITY_AUDIT.md` "Before we merge".
+
+### What I did not run for Task 3
+
+No code/config/workflow changes, no live tests, model calls, real input, network probes or dynamic
+analysis; no local `cargo test`/`clippy`; no Windows `tests.yml` jobs; no Python 3.12 pytest run. The
+external pinned driver's own log (F-02) was read from `docs/privacy.md` and
+`scripts/computer-use.ref`, not from an in-tree source file.
+
 ## Task 3–6 definitions (given in chat, no issue/file)
 
-3. Audit key storage, logs, data sent to providers, MCP, update checks and build
-   downloads → `SECURITY_AUDIT.md` with file/line evidence, severity, proposed
-   fixes. Report only; no code changes.
+3. **DONE (report only)** — audit key storage, logs, data sent to providers, MCP,
+   update checks and build downloads → `SECURITY_AUDIT.md` with file/line
+   evidence, severity, confirmed/suspected status and proposed fixes; plus the
+   older-install settings check and a proposal for the unrun Windows checks and
+   the Python 3.12 pytest run. No code changes.
 4. Audit npm, Python and Rust dependencies → `DEPENDENCY_AUDIT.md` with tool
    commands, versions, findings, proposed upgrades. No dependency changes
    without approval.
@@ -230,16 +272,21 @@ change the safety files `gate.py`, `arbiter.py`, `hands_off.py`, `scope.py`.
 
 ## Open risks / notes
 
-1. **Behavioural consequences of the new defaults:** `confirm_all: true` asks
+1. **F-01 (High, confirmed):** an existing `settings.json` from an older install
+   keeps the old risky values — the new defaults are not a migration. Resolve
+   before merge/release (options in `SECURITY_AUDIT.md`). This also keeps
+   `keepHistory:true` / `checkUpdates:true` / MCP on for those users, so F-03,
+   F-04 and F-05 stay live for them.
+2. **Behavioural consequences of the new defaults:** `confirm_all: true` asks
    before every click/keystroke until changed; `voice_approvals: false` disables
    spoken yes/no approvals; `check_updates: false` stops the daily GitHub update
    check; `keep_history: false` writes no History. Confirm these are intended as
    product defaults.
-2. `bridge/.venv` is Python 3.11 while the CI jobs use 3.12; any local bridge
+3. `bridge/.venv` is Python 3.11 while the CI jobs use 3.12; any local bridge
    pytest result here carries the syntax/tarfile caveats above.
-3. Per `AGENTS.md`: safety behaviour in `gate.py`, `arbiter.py`,
+4. Per `AGENTS.md`: safety behaviour in `gate.py`, `arbiter.py`,
    `hands_off.py`, `scope.py` must not be weakened; keys stay out of logs/text
    (`redact.py`); a new network destination must be named in `docs/privacy.md`.
-4. Fork remote (`fork` → ThinkFlowLab/openSkydive) is local-only. No merges,
+5. Fork remote (`fork` → ThinkFlowLab/openSkydive) is local-only. No merges,
    releases or force-pushes; all commits/pushes are to
    `arena/9a025b34-skydive`.
