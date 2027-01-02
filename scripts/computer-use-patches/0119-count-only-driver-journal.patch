@@ -53,7 +53,7 @@ Test: tests/unit_tests/test_journal_counts.py (a fake secret typed through the r
    tests/regression/compatibility/test_mcp_worker_failures.py updated for counted records.
 
 diff --git a/interface_adapter/mcp/diagnostics.py b/interface_adapter/mcp/diagnostics.py
-index db54dc1..7be7444 100644
+index db54dc1..8c0d960 100644
 --- a/interface_adapter/mcp/diagnostics.py
 +++ b/interface_adapter/mcp/diagnostics.py
 @@ -5,12 +5,18 @@
@@ -75,7 +75,7 @@ index db54dc1..7be7444 100644
  import uuid
  from asyncio import get_running_loop
  from datetime import datetime, timezone
-@@ -65,6 +71,400 @@ def now():
+@@ -65,6 +71,410 @@ def now():
      return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
  
  
@@ -286,6 +286,14 @@ index db54dc1..7be7444 100644
 +    """The DACL is not exactly the two allowed ACEs."""
 +
 +
++class AclRefusedCount(AclRefused):
++    """The DACL does not have exactly two ACEs."""
++
++
++class AclRefusedInherited(AclRefused):
++    """The protected folder still has an inherited ACE."""
++
++
 +def error_kind(error):
 +    """An exception's class name only: its words can carry a path, code or private text."""
 +    return type(error).__name__
@@ -469,14 +477,16 @@ index db54dc1..7be7444 100644
 +    if result.returncode != 0:
 +        raise AclRefused()
 +    aces = [line for line in (result.stdout + result.stderr).splitlines() if re.search(r"\([A-Z(),]+\)$", line.strip())]
-+    if len(aces) != 2 or (protected and any("(I)" in ace for ace in aces)):
-+        raise AclRefused()
++    if len(aces) != 2:
++        raise AclRefusedCount()
++    if protected and any("(I)" in ace for ace in aces):
++        raise AclRefusedInherited()
 +
 +
  class Journal:
      def __init__(self, directory=None, *, allow_global_input=True):
          directory = Path(
-@@ -72,13 +472,21 @@ class Journal:
+@@ -72,13 +482,21 @@ class Journal:
              if directory is not None
              else os.environ.get("COMPUTER_USE_LOG_DIR", str(Path.home() / ".computer-use/logs"))
          )
@@ -501,7 +511,7 @@ index db54dc1..7be7444 100644
              self.record(
                  dict(
                      kind="session",
-@@ -88,8 +496,9 @@ class Journal:
+@@ -88,8 +506,9 @@ class Journal:
                      globalInputAllowed=allow_global_input,
                  )
              )
@@ -513,7 +523,7 @@ index db54dc1..7be7444 100644
  
      def record(self, event):
          self._record(event, None, 0)
-@@ -99,16 +508,24 @@ class Journal:
+@@ -99,16 +518,24 @@ class Journal:
          self._record(None, line, byte_count)
  
      def _record(self, event, line, byte_count):
@@ -533,10 +543,10 @@ index db54dc1..7be7444 100644
 +                if any(item is _DROP for item in safe.values()):
 +                    raise LogRefused("journal event has a value that is not a fixed word")
 +                line = bounded(dumps({"timestamp": now(), **safe}) + "\n")
-                 byte_count = len(line.encode("utf-8", "backslashreplace"))
++                byte_count = len(line.encode("utf-8", "backslashreplace"))
 +            else:
 +                line = counts_line(line)
-+                byte_count = len(line.encode("utf-8", "backslashreplace"))
+                 byte_count = len(line.encode("utf-8", "backslashreplace"))
 +            if event is None or event.get("kind") != "pipeline":
 +                # Publish prior traces before progress, outputs or execution_end.
 +                self.flush(line)
@@ -544,7 +554,7 @@ index db54dc1..7be7444 100644
              try:
                  loop = get_running_loop()
              except RuntimeError:
-@@ -120,26 +537,20 @@ class Journal:
+@@ -120,26 +547,20 @@ class Journal:
                  self.flush()
              elif self._scheduled is None:
                  self._scheduled = loop.call_soon(self.flush)
@@ -580,7 +590,7 @@ index db54dc1..7be7444 100644
  
      def flush(self, line=""):
          if self._scheduled is not None:
-@@ -148,14 +559,71 @@ class Journal:
+@@ -148,14 +569,71 @@ class Journal:
          payload = "".join(self._pending) + line
          self._pending.clear()
          self._pending_bytes = 0
@@ -829,10 +839,10 @@ index a92b543..0e64da0 100644
                  await session.close()
 diff --git a/tests/unit_tests/test_journal_counts.py b/tests/unit_tests/test_journal_counts.py
 new file mode 100644
-index 0000000..0f0e2dc
+index 0000000..9a0237d
 --- /dev/null
 +++ b/tests/unit_tests/test_journal_counts.py
-@@ -0,0 +1,357 @@
+@@ -0,0 +1,362 @@
 +# coding: utf-8
 +# Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 +
@@ -1149,6 +1159,11 @@ index 0000000..0f0e2dc
 +def test_permissions_are_private_and_inherited_by_new_files(tmp_path):
 +    folder = tmp_path / "driver-logs"
 +    journal = Journal()
++    if journal.path is None and sys.platform == "win32":
++        import subprocess
++
++        acl = subprocess.run(["icacls", str(folder)], capture_output=True, text=True, check=False)
++        assert journal.path is not None, (journal.metadata(), acl.stdout, acl.stderr)
 +    assert journal.path is not None, journal.metadata()  # the error kind says which check refused
 +    assert journal.path.parent == folder
 +    assert stat.S_IMODE(folder.stat().st_mode) & 0o777 == (
