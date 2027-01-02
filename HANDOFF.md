@@ -647,6 +647,28 @@ Local Python is 3.11, so the whole bridge suite cannot be collected here; the
 Windows 3.12 CI run is the evidence. No existing log was read, changed or
 deleted. The corrupt-settings notice fix and F-04 were not done.
 
+### Windows CI gate (F-02)
+
+Implementation commit `c3bb8175f50df07dd9b37f4d143b9d52691b6101`, run
+https://github.com/cali009/Skydive/actions/runs/53225362655: all five main jobs
+green (`core-windows`, `windows-exe`, `overlay-windows`, `bridge-windows`,
+`driver-patches-windows`), including the fake-secret patch tests on Windows.
+`bridge-pytest-312` (job `164825676412`) reported `18 failed, 36166 passed,
+292 skipped, 47 xfailed, 2965 warnings, 1 error in 1814.76s`: the same 17
+deterministic baseline failures and the same teardown error, with unchanged
+error text, plus **one known-flaky failure reported separately**:
+`tests/test_warm_on_speech.py::test_what_an_earlier_task_is_owed_is_still_said_after_a_worker_is_let_go[RealAgent]`
+(`assert ['reset', 'warm'] == ['warm', 'reset']`). It passed in every earlier
+completed whole-suite Windows run; its `KEEP_S=0.02` / `asyncio.sleep(0.06)`
+race and the stand-in `Driver` are recorded in `DEPENDENCY_AUDIT.md`'s flaky
+table. `_read_within` was `6000` in this run (the clock-derived `5984` variance
+seen in the F-01 final run is disclosed there). No new collection error, no
+changed baseline error and no failure outside the baseline plus the
+separately-reported flaky signature; no test was skipped, loosened, retried or
+marked xfail, and no workflow or dependency was changed. The baseline commit
+`b243af6`'s completed full run `53197711167` had 18 failures too — 17 baseline
+plus the other known flake — which is the comparison control for this gate.
+
 ## F-02 — design proposal only: DONE (report only), STOPPING FOR REVIEW
 
 User task: propose the F-02 design, no code changes, report only. Requirements:

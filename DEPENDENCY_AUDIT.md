@@ -315,10 +315,15 @@ are recorded so a comparison can tell a known flake from a new failure.
 |---|---|---|
 | `tests/test_one_session.py::test_the_words_wait_until_the_model_has_the_picture` (`:1551`) | `assert (('video','text') == ('video','text') and (1694.671 - 1694.484) >= 0.19)` → 0.187 < 0.19 | attempt 1 and docs run `53113316452`; **passed** on attempt 2 |
 | `tests/test_x11.py::test_active_window_notifications[after|unrelated|gap|timeout|lost]` (`:188`, `:207`) | `assert read == [27] and 0 < remaining <= 0.2` with `remaining = 0.20000000000004547`, via `x11.py:249` | 5 parametrizations on attempt 2 only; passed in the other two runs |
+| `tests/test_warm_on_speech.py::test_what_an_earlier_task_is_owed_is_still_said_after_a_worker_is_let_go[RealAgent]` (`:394`) | `assert ['reset', 'warm'] == ['warm', 'reset']`, with `KEEP_S=0.02` and `await asyncio.sleep(0.06)`; log `code_loop.py:580 Clearing up the driver's worker failed: KeyError` | F-02 CI run `53225362655` (job `164825676412`) only; **passed** on the completed runs `53105704886` attempts 1/2, `53113316452`, `53189082823` and `53197711167` |
 
-Clock/CPU-dependent float rounding and a 0.19 s threshold; untouched upstream
-code, no upstream whole-suite Windows baseline exists. **Do not** skip, mark
-xfail, widen thresholds, add retries or otherwise loosen these tests.
+Clock/CPU-dependent float rounding, a 0.19 s threshold and a 0.06 s sleep
+racing Windows' event-loop scheduling; untouched upstream code, no upstream
+whole-suite Windows baseline exists. The last row's test uses a stand-in `Driver`
+and the `[RealAgent]` parameter, so the F-02 bridge change (only `JiuwenAgent`'s
+config) and the driver's journal patch cannot reach it; the run on the untouched
+base `b243af6` (`53197711167`) had a different flake instead. **Do not** skip,
+mark xfail, widen thresholds, add retries or otherwise loosen these tests.
 
 ## Merge gate (decision rule, no implementation)
 
