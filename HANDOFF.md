@@ -669,6 +669,55 @@ marked xfail, and no workflow or dependency was changed. The baseline commit
 `b243af6`'s completed full run `53197711167` had 18 failures too — 17 baseline
 plus the other known flake — which is the comparison control for this gate.
 
+## Corrupt-settings notice + F-02 fallback check: DONE, STOPPING FOR REVIEW
+
+The F-01 blocked notice was actionable for permissions but not for broken JSON: it
+named no file, gave no repair steps, and `--doctor` printed nothing useful. F-02's
+`safe_value()` also had a catch-all (`_IDENT`) for string fields without a listed
+format, so a password-shaped word in e.g. a pipeline `branch` reached the journal.
+
+**What changed (no dependency or workflow change):**
+- `core.settings.saferDefaultsCorrupt` (en + zh-CN) is the corrupt-file notice: it
+  names `{path}` and `{place}` (line/column), says the file was left exactly as it
+  is and that openSkydive will not delete, replace or overwrite it, and gives only
+  manual repair steps (close the app, copy the file yourself, fix the copy's JSON
+  in a text editor, put it back at the same path when ready, restart). The agent
+  stays held on every read/write failure; `load()` still returns careful values
+  and `save()` still refuses to write. `--doctor` prints the same read-only notice.
+- `core.settings.saferDefaultsBlocked` (en + zh-CN) now names `{path}` too, keeps
+  its `{error}` and permission steps, and states that the file is not deleted or
+  overwritten. `FileStore::json_place()` and `corrupt_notice()` are read-only;
+  `ensure_safer_defaults` picks the corrupt notice when JSON cannot be parsed and
+  the permission notice otherwise, and sets `blocked` exactly as before.
+- Patch `0119`: `safe_value()` has no string catch-all now — a field without a
+  fixed vocabulary or strict format returns `_DROP`. `branch` uses a fixed set of
+  the driver's declared labels (`_BRANCHES`), `cleanup`/`dispatch` use fixed words
+  from the driver's own enums, and ids/versions/timestamps/exception names keep
+  their strict formats; `identifiers()` keeps `_IDENT` for declared `path` lists.
+  An unlisted word in a canonical pipeline line refuses the journal (fail closed).
+  Patch regenerated from the state after patches 0001–0118; no new patch, no
+  `SETUP_VERSION` or `computer-use.ref` change.
+
+**Tests:** three Rust unit tests added/updated in `settings.rs` (path, line/column,
+repair words, unchanged bytes, no `settings-unreadable.json` copy, agent held,
+`save()` refuses, read-only doctor notice, valid file gets no corrupt notice);
+three driver tests in `tests/unit_tests/test_journal_counts.py` check that
+`SECRET`/`"hunter2"` are `_DROP` in unlisted string fields, that fixed words and
+strict formats still pass, and that a password-like word in a canonical line or
+pipeline event is dropped with no secret in any file. Snapshot
+`tests/__snapshots__/settings.en.txt` regenerated for the two new/updated texts.
+
+**What was not run:** no Rust toolchain here, so `cargo test`/`clippy` are CI-only;
+the full Python 3.12 bridge suite cannot be collected locally (Python 3.11); no
+app, driver or `--doctor` process was launched, no real (non-test) settings file
+was read, changed or deleted, and no existing log was touched. Local checks:
+`npm ci` 0 vulnerabilities, `tsc --noEmit` 0, `npx vitest run` 88 files / 2956
+tests, `tests/screens.test.ts -u` 28 passed, 23 patch-apply tests OK with
+`OPENSKYDIVE_CU_CHECKOUT`, `ci_patch_tests.py` still 85 files, driver fake-secret
+suite 13 passed, five affected suites 53 passed + 2 subtests, all 85 patch-test
+files 12 env-only Rust-extension failures / 2284 passed / 201 skipped / 653
+subtests, `scripts/tests` 236 with 21 `cargo`-missing errors, ruff `E9,F` clean.
+
 ## F-02 — design proposal only: DONE (report only), STOPPING FOR REVIEW
 
 User task: propose the F-02 design, no code changes, report only. Requirements:

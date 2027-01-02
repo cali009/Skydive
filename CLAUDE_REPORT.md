@@ -132,6 +132,15 @@ and a restart still holds the agent (`src-tauri/src/settings.rs:805-826,875-881,
 notice is an F-01 follow-up needing its own approval, not part of the F-02 fix.
 F-01's fail-closed behaviour, one-time marker and migration stay as accepted.
 
+**Since this report, that follow-up is implemented** (`HANDOFF.md`, "Corrupt-settings
+notice + F-02 fallback check"): a corrupt file now gets its own
+`core.settings.saferDefaultsCorrupt` notice naming the path and line/column, with
+only manual repair steps and an explicit "will not delete, replace or overwrite";
+the permission notice names the path too; `--doctor` shows the corrupt notice;
+the agent stays held and the file untouched. The same change removes F-02's
+identifier-shaped string catch-all in patch `0119` in favour of fixed words and
+strict formats, with tests that a password-like word is dropped.
+
 ## 4. Prior context that still constrains decisions
 
 - Merge gate (unchanged): five main jobs green (`core-windows`, `windows-exe`,

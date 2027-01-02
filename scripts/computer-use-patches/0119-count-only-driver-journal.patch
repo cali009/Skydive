@@ -8,7 +8,9 @@ What: openSkydive's F-02 (SECURITY_AUDIT.md, High). The driver's execution journ
    COMPUTER_USE_LOG_MODE defaults to "counts"; "off" creates no folder and no file; any other value fails
    closed. There is deliberately no "full" or "unsafe" value. Four choke points (_record, record_pipeline,
    record_observation, flush) keep an allow-list of kinds and a fixed vocabulary of words, ids, counts and
-   durations. Dropped before serialization: code, title, content/result/text, params, presentation, observed,
+   durations. String fields without a listed vocabulary or strict format drop their words: there is no
+   identifier-shaped catch-all, and branch labels, cleanup and dispatch states are fixed words. Dropped
+   before serialization: code, title, content/result/text, params, presentation, observed,
    elementRefs, free reason/detail/error/logError, encoded observation result bytes, stderrSummary and
    stderrFrames. Derived instead: code_len, title_len, methods (fixed method names for
    qa/live/driver_actions.py), text_len, image_bytes, block_count, resultBytes, stderrCause (a builtin
@@ -47,13 +49,14 @@ Remove when: the pinned commit's default journal is count-only, capped/rotated a
    tests in scripts/ci_patch_tests.py's auto-discovered list.
 Test: tests/unit_tests/test_journal_counts.py (a fake secret typed through the real worker; search every
    output; errors, crashes, debug, off mode, fail-closed cap/sanitizer/permission failures, rotation,
-   age cap, Windows ACL, benchmark methods); tests/regression/mcp/test_journal_batching.py,
+   age cap, Windows ACL, benchmark methods; unlisted string fields use fixed words or strict formats,
+   with tests that a password-like word is dropped); tests/regression/mcp/test_journal_batching.py,
    tests/regression/mcp/test_observation_diagnostic_transport.py,
    tests/regression/compatibility/test_mcp_worker_diagnostics.py,
    tests/regression/compatibility/test_mcp_worker_failures.py updated for counted records.
 
 diff --git a/interface_adapter/mcp/diagnostics.py b/interface_adapter/mcp/diagnostics.py
-index db54dc1..d27ffde 100644
+index db54dc1..714a2da 100644
 --- a/interface_adapter/mcp/diagnostics.py
 +++ b/interface_adapter/mcp/diagnostics.py
 @@ -5,12 +5,18 @@
@@ -75,7 +78,7 @@ index db54dc1..d27ffde 100644
  import uuid
  from asyncio import get_running_loop
  from datetime import datetime, timezone
-@@ -65,6 +71,423 @@ def now():
+@@ -65,6 +71,444 @@ def now():
      return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
  
  
@@ -235,6 +238,18 @@ index db54dc1..d27ffde 100644
 +        "ObserveImage",
 +    }
 +)
++# Declared branch labels of the driver's Select flows and route families (computer_use_engine/pipeline/core.py,
++# interaction/passes/select_route.py, interaction/write/routes/pipeline.py). Fixed words: an unlisted label is
++# dropped and the line refused, so a password-like word cannot pass as an "identifier".
++_BRANCHES = frozenset(
++    {
++        "agent:read", "agent:write", "agent:query", "write", "query", "global", "app_drag",
++        "empty", "route", "click", "direct", "directory", "dispatch", "fixed", "normal", "pointer",
++        "prepare", "replace", "scroll", "selected", "starting", "text",
++        "ObjectActionPipeline", "TextEditPipeline", "KeyboardPipeline", "ClipboardPipeline",
++        "PointerPipeline", "NativeScrollPipeline", "FocusPreparationPipeline", "LaunchPipeline",
++    }
++)
 +_VOCAB = {
 +    "kind": frozenset(ALLOWED) | {"pipeline"},
 +    "phase": _PHASES,
@@ -246,6 +261,11 @@ index db54dc1..d27ffde 100644
 +    "view": _VIEWS,
 +    "operationType": _OPERATIONS,
 +    "platform": frozenset({"win32", "linux", "darwin", "cygwin", "freebsd"}),
++    # The reported states and branch labels of the driver's own pipelines. No other words are declared: a
++    # string in one of these fields is a fixed word, never an arbitrary identifier or a person's text.
++    "cleanup": frozenset({"complete", "failed", "unknown"}),
++    "dispatch": frozenset({"notDispatched", "dispatched", "partial", "unknown"}),
++    "branch": _BRANCHES,
 +}
 +_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.\-]{0,63}\Z")
 +_HEX32 = re.compile(r"[0-9a-f]{32}\Z")
@@ -300,7 +320,11 @@ index db54dc1..d27ffde 100644
 +
 +
 +def safe_value(name, value):
-+    """A fixed word, id, count, duration or declared identifier; _DROP for anything else."""
++    """A fixed word, id, count, duration or a value of a strict format; _DROP for anything else.
++
++    There is deliberately no catch-all for strings: a field without a fixed vocabulary or a strict
++    format drops its words, even when they happen to look like a declared identifier.
++    """
 +    if value is None or type(value) in (bool, int):
 +        return value
 +    if type(value) is float:
@@ -322,7 +346,7 @@ index db54dc1..d27ffde 100644
 +        )
 +    if name in _VOCAB:
 +        return value if value in _VOCAB[name] else _DROP
-+    return value if _IDENT.fullmatch(value) else _DROP
++    return _DROP
 +
 +
 +def identifiers(name, value):
@@ -499,7 +523,7 @@ index db54dc1..d27ffde 100644
  class Journal:
      def __init__(self, directory=None, *, allow_global_input=True):
          directory = Path(
-@@ -72,13 +495,21 @@ class Journal:
+@@ -72,13 +516,21 @@ class Journal:
              if directory is not None
              else os.environ.get("COMPUTER_USE_LOG_DIR", str(Path.home() / ".computer-use/logs"))
          )
@@ -524,7 +548,7 @@ index db54dc1..d27ffde 100644
              self.record(
                  dict(
                      kind="session",
-@@ -88,8 +519,9 @@ class Journal:
+@@ -88,8 +540,9 @@ class Journal:
                      globalInputAllowed=allow_global_input,
                  )
              )
@@ -536,7 +560,7 @@ index db54dc1..d27ffde 100644
  
      def record(self, event):
          self._record(event, None, 0)
-@@ -99,16 +531,24 @@ class Journal:
+@@ -99,16 +552,24 @@ class Journal:
          self._record(None, line, byte_count)
  
      def _record(self, event, line, byte_count):
@@ -567,7 +591,7 @@ index db54dc1..d27ffde 100644
              try:
                  loop = get_running_loop()
              except RuntimeError:
-@@ -120,26 +560,20 @@ class Journal:
+@@ -120,26 +581,20 @@ class Journal:
                  self.flush()
              elif self._scheduled is None:
                  self._scheduled = loop.call_soon(self.flush)
@@ -603,7 +627,7 @@ index db54dc1..d27ffde 100644
  
      def flush(self, line=""):
          if self._scheduled is not None:
-@@ -148,14 +582,71 @@ class Journal:
+@@ -148,14 +603,71 @@ class Journal:
          payload = "".join(self._pending) + line
          self._pending.clear()
          self._pending_bytes = 0
@@ -697,7 +721,7 @@ index 6ea67cc..03eafaf 100644
      async def test_origin_trace_preserves_callback_switches_and_nonowner_marshalling(self):
          self.isolate_runtime()
 diff --git a/tests/regression/compatibility/test_mcp_worker_failures.py b/tests/regression/compatibility/test_mcp_worker_failures.py
-index 1dfd74b..413cb16 100644
+index a88cab7..33f4636 100644
 --- a/tests/regression/compatibility/test_mcp_worker_failures.py
 +++ b/tests/regression/compatibility/test_mcp_worker_failures.py
 @@ -136,7 +136,7 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
@@ -735,7 +759,7 @@ index 1dfd74b..413cb16 100644
          self.assertIsNotNone(self.children[-1].returncode)
          self.assertEqual(Path(self.env["MCP_FIXTURE_DISPATCHES"]).read_text(), "received\n")
  
-@@ -412,7 +412,7 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
+@@ -415,7 +415,7 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
                  await asyncio.wait_for(entered.wait(), 3)
                  await self.until(
                      lambda: any(
@@ -744,7 +768,7 @@ index 1dfd74b..413cb16 100644
                          for event in self.events()
                      )
                  )
-@@ -430,11 +430,10 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
+@@ -433,11 +433,10 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
                      for event in self.events()
                      if event["kind"] == "execution_end" and event["executionId"] == state["id"]
                  )
@@ -759,7 +783,7 @@ index 1dfd74b..413cb16 100644
                  self.assertTrue(reset["complete"])
              finally:
                  release.set()
-@@ -473,7 +472,9 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
+@@ -481,7 +480,9 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
                  await asyncio.wait_for(entered.wait(), 3)
                  await self.until(
                      lambda: any(
@@ -770,7 +794,7 @@ index 1dfd74b..413cb16 100644
                          for event in self.events()
                      )
                  )
-@@ -492,9 +493,8 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
+@@ -500,9 +501,8 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
                      for event in self.events()
                      if event["kind"] == "execution_end" and event["executionId"] == state["id"]
                  )
@@ -782,7 +806,7 @@ index 1dfd74b..413cb16 100644
                  self.assertIn("Native cleanup: pending.", text(await self.session.execute("pass")))
                  self.assertEqual(len(self.children), 1)
              finally:
-@@ -620,7 +620,7 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
+@@ -637,7 +637,7 @@ class WorkerFailureTests(unittest.IsolatedAsyncioTestCase):
                  self.assertIn("Native cleanup: pending.", text(result))
                  reset = next(event for event in self.events() if event["kind"] == "execution_reset")
                  self.assertFalse(reset["complete"])
@@ -852,10 +876,10 @@ index a92b543..0e64da0 100644
                  await session.close()
 diff --git a/tests/unit_tests/test_journal_counts.py b/tests/unit_tests/test_journal_counts.py
 new file mode 100644
-index 0000000..9a0237d
+index 0000000..7a2f70d
 --- /dev/null
 +++ b/tests/unit_tests/test_journal_counts.py
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,413 @@
 +# coding: utf-8
 +# Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 +
@@ -1218,3 +1242,54 @@ index 0000000..9a0237d
 +    assert diagnostics.COUNTS == "counts" and diagnostics.OFF == "off"
 +    assert not any("unsafe" in name.lower() or "full" in name.lower() for name in vars(diagnostics))
 +    assert diagnostics.MODE_VARIABLE == "COMPUTER_USE_LOG_MODE"
++
++
++# ---- the fallback for string fields that have no listed format ---------------------------------
++
++# SECRET is a password-like word: one word of letters and digits, with no spaces or punctuation,
++# so it also fits a shape that only checks for an identifier. It must still be dropped.
++UNLISTED_STRINGS = ("branch", "cleanup", "dispatch", "an_unlisted_field", "detail", "reason")
++
++
++def test_unlisted_string_fields_use_fixed_words_or_strict_formats():
++    for name in UNLISTED_STRINGS:
++        assert diagnostics.safe_value(name, SECRET) is diagnostics._DROP, name
++        assert diagnostics.safe_value(name, "hunter2") is diagnostics._DROP, name
++    # What is kept instead: fixed words, declared identifiers in a bounded list, ids and timestamps.
++    assert diagnostics.safe_value("cleanup", "complete") == "complete"
++    assert diagnostics.safe_value("dispatch", "dispatched") == "dispatched"
++    assert diagnostics.safe_value("branch", "ObjectActionPipeline") == "ObjectActionPipeline"
++    assert diagnostics.identifiers("path", ["step_a", "step.b"]) == ["step_a", "step.b"]
++    assert diagnostics.safe_value("traceId", "0" * 32) == "0" * 32
++    assert diagnostics.safe_value("timestamp", "2027-01-01T00:00:00.000Z") == "2027-01-01T00:00:00.000Z"
++    assert diagnostics.safe_value("timestamp", SECRET) is diagnostics._DROP
++    assert diagnostics.safe_value("errorType", "ValueError") == "ValueError"
++    assert diagnostics.safe_value("errorType", SECRET) is diagnostics._DROP
++    assert diagnostics._VOCAB["branch"] == diagnostics._BRANCHES
++    assert SECRET not in diagnostics._VOCAB["cleanup"] | diagnostics._VOCAB["dispatch"]
++
++
++def test_a_password_like_word_in_a_canonical_pipeline_line_is_dropped(tmp_path):
++    for name in ("branch", "cleanup", "dispatch"):
++        line = json.dumps(dict(kind="pipeline", phase="enter", **{name: SECRET})) + "\n"
++        with pytest.raises(diagnostics.LogRefused):
++            diagnostics.counts_line(line)
++    journal = Journal()
++    journal.record_pipeline(json.dumps(dict(kind="pipeline", branch=SECRET)) + "\n", 0)
++    journal.flush()
++    assert journal._error is not None, "the sanitizer refused the line; nothing more is written"
++    assert_no_secret(tmp_path)
++    if journal.path is not None:
++        assert_fixed(journal.path)
++
++
++def test_a_password_like_word_in_a_pipeline_event_is_dropped(tmp_path):
++    journal = Journal()
++    for name in ("branch", "cleanup", "dispatch"):
++        journal.record(dict(kind="pipeline", phase="enter", **{name: SECRET}))
++    journal.flush()
++    assert journal._error is not None, "an unlisted string does not reach the journal"
++    assert_no_secret(tmp_path)
++    if journal.path is not None:
++        assert_fixed(journal.path)
++        assert all(SECRET not in line for line in journal.path.read_text(encoding="utf-8").splitlines())

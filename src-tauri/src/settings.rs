@@ -778,6 +778,26 @@ impl FileStore {
         }
     }
 
+    /// Where the file's JSON is wrong, when the file can be read but not parsed. Nothing is read into force, changed or saved.
+    fn json_place(&self) -> Option<(usize, usize)> {
+        let bytes = fs::read(&self.path).ok()?;
+        match serde_json::from_slice::<Fields>(json_in(&bytes)) {
+            Ok(_) => None,
+            Err(error) => Some((error.line(), error.column())),
+        }
+    }
+
+    /// What to say about a file that cannot be parsed: where it is, and repairs only the person may make. Read-only,
+    /// so `--doctor` can show it without holding the agent or touching the file.
+    pub fn corrupt_notice(&self) -> Option<Said> {
+        let (line, column) = self.json_place()?;
+        Some(said!(
+            "core.settings.saferDefaultsCorrupt",
+            path = self.path.display().to_string(),
+            place = said!("core.unread.place", line = line, column = column),
+        ))
+    }
+
     /// One-time migration of the five safety choices in a file from before the safer defaults. Every other value in the
     /// file is kept as written, including keys this version does not know. The version that migrated it is noted so the
     /// choices a person makes later are never overwritten. Returns whether any of the five choices actually changed.
@@ -809,11 +829,20 @@ impl FileStore {
             Ok(false) => {}
             Err(error) => {
                 eprintln!("openSkydive: could not apply the safer defaults to settings.json: {error}");
+                // A file with broken JSON needs its path and steps to repair it by hand, not a permission hint. The
+                // file is never deleted, replaced or overwritten here: both notices only tell the person what to do.
+                let notice = self.corrupt_notice().unwrap_or_else(|| {
+                    said!(
+                        "core.settings.saferDefaultsBlocked",
+                        path = self.path.display().to_string(),
+                        error = error.to_string(),
+                    )
+                });
                 let mut known = self.known.lock().unwrap();
                 known.blocked = true;
                 known.instead = Some(Settings::careful());
                 known.was_wrong = true;
-                known.announcement = Some(said!("core.settings.saferDefaultsBlocked", error = error.to_string()));
+                known.announcement = Some(notice);
             }
         }
     }
@@ -2585,11 +2614,53 @@ mod tests {
         assert_eq!(loaded, Settings::careful());
         assert_on_the_private_side(&loaded, "a corrupt file");
         assert!(store.save(&Settings::default()).is_err(), "no save over it either");
-        assert_eq!(store.untold_notice().unwrap().code(), Some("core.settings.saferDefaultsBlocked"));
+        assert_eq!(store.untold_notice().unwrap().code(), Some("core.settings.saferDefaultsCorrupt"));
         assert_eq!(store.untold_notice(), None, "told once");
         let next = restarted(&store);
         next.ensure_safer_defaults("0.9.9");
         assert!(next.holds_agent(), "a new start tries again, and still holds the agent");
+    }
+
+    #[test]
+    fn a_corrupt_file_names_its_path_and_only_manual_repairs() {
+        let (_dir, store) = store();
+        old_file(&store);
+        fs::write(&store.path, "{broken").unwrap();
+        let before = fs::read(&store.path).unwrap();
+        let path = store.path.display().to_string();
+        store.ensure_safer_defaults("0.9.9");
+        assert!(store.holds_agent(), "the agent stays held");
+        assert_eq!(fs::read(&store.path).unwrap(), before, "never overwritten");
+        assert!(!store.path.with_file_name(UNREADABLE_COPY).exists(), "no automatic copy or replacement");
+        let notice = store.untold_notice().unwrap();
+        assert_eq!(notice.code(), Some("core.settings.saferDefaultsCorrupt"));
+        let words = notice.english();
+        assert!(words.contains(path.as_str()), "{words}");
+        assert!(words.contains("line 1, column"), "{words}");
+        assert!(words.contains("will not delete, replace or overwrite"), "{words}");
+        assert!(words.contains("copy") && words.contains("text editor") && words.contains("same path"), "{words}");
+        assert_eq!(serde_json::json!(notice)["say"]["values"]["path"], serde_json::json!(path), "the path is a value");
+        assert_eq!(store.untold_notice(), None, "told once");
+        assert!(store.save(&Settings::default()).is_err(), "no save over it either");
+        assert_eq!(fs::read(&store.path).unwrap(), before, "still untouched");
+        // --doctor's read-only look names the same place and holds nothing of its own.
+        let doctor = restarted(&store);
+        let notice = doctor.corrupt_notice().unwrap();
+        assert_eq!(notice.code(), Some("core.settings.saferDefaultsCorrupt"));
+        assert!(notice.english().contains(path.as_str()), "{}", notice.english());
+        assert!(!doctor.holds_agent(), "the read-only check changes nothing");
+        assert_eq!(fs::read(&store.path).unwrap(), before);
+    }
+
+    #[test]
+    fn a_file_that_can_be_parsed_gets_no_corrupt_notice() {
+        let (_dir, store) = store();
+        assert_eq!(store.corrupt_notice(), None, "no file");
+        old_file(&store);
+        assert_eq!(store.corrupt_notice(), None, "valid JSON");
+        store.ensure_safer_defaults("0.9.9");
+        assert!(!store.holds_agent());
+        assert_eq!(store.untold_notice().unwrap().code(), Some("core.settings.saferDefaults"));
     }
 
     #[test]
@@ -2607,7 +2678,11 @@ mod tests {
         assert_eq!(fs::read(&store.path).unwrap(), before, "the existing file is not destroyed");
         assert_eq!(store.load(), Settings::careful());
         assert!(store.save(&Settings::default()).is_err());
-        assert_eq!(store.untold_notice().unwrap().code(), Some("core.settings.saferDefaultsBlocked"));
+        let notice = store.untold_notice().unwrap();
+        assert_eq!(notice.code(), Some("core.settings.saferDefaultsBlocked"));
+        let words = notice.english();
+        assert!(words.contains(&store.path.display().to_string()), "{words}");
+        assert!(words.contains("will not delete or overwrite"), "{words}");
     }
 
     #[test]

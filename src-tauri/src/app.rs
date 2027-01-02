@@ -2835,7 +2835,10 @@ fn check_setup_if_asked(context: &tauri::Context) {
     };
     let store = FileStore::new(config_folder(context).join("settings.json"));
     let settings = store.load();
-    if let Some(place) = store.problem() {
+    if let Some(notice) = store.corrupt_notice() {
+        // The same path and safe repair steps as the bar's notice, for a file whose JSON cannot be parsed.
+        eprintln!("openSkydive --doctor: {notice}");
+    } else if let Some(place) = store.problem() {
         eprintln!("openSkydive --doctor: settings.json could not be read in full ({place}). These checks may not use your model.");
     }
     let resources = tauri::utils::platform::resource_dir(context.package_info(), &tauri::Env::default());

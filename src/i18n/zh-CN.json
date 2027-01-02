@@ -1830,7 +1830,8 @@
       "qwenNeeds": "通义千问 Omni 需要在终端环境中设置 {variables}。",
       "streamingNeeds": "“边听边执行”需要 Gemini API 密钥。",
       "saferDefaults": "已将旧版本留下的设置调整为更安全的选择：已开启“执行有风险的操作前询问”和“每次点击前询问”，并关闭语音确认、历史记录和每日更新检查。其他设置保持不变。此调整只进行一次；你可以在“隐私与安全”中随时重新更改。",
-      "saferDefaultsBlocked": "openSkydive 无法更新旧版本设置中的安全选项（{error}）。settings.json 保持原样，在可以重新读取和保存之前不会启动任何任务。请为你的账户授予该文件及其文件夹的访问权限，然后重新启动 openSkydive。"
+      "saferDefaultsBlocked": "openSkydive 无法更新 {path} 中旧版本设置的安全选项（{error}）。文件保持原样；openSkydive 不会自动删除或覆盖它，在可以重新读取和保存之前不会启动任何任务。请检查你的账户是否能读写该文件及其文件夹，自行修改权限，然后重新启动 openSkydive。",
+      "saferDefaultsCorrupt": "openSkydive 无法读取 {path} 的设置文件（{place}）：JSON 格式无效。文件保持原样，在完成修复之前不会启动任何任务；openSkydive 不会自动删除、替换或覆盖它。安全修复步骤：先关闭 openSkydive，自行将该文件复制到别处，用文本编辑器修正副本中的逗号、引号和花括号，确认无误后再把修复后的副本放回原路径。之后重新启动 openSkydive。"
     },
     "unread": {
       "place": "第 {line} 行第 {column} 列",

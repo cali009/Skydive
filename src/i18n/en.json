@@ -1104,7 +1104,8 @@
       "qwenNeeds": "Qwen Omni needs {variables} set in your shell.",
       "streamingNeeds": "Streaming needs a Gemini API key.",
       "saferDefaults": "Settings from an older install were made safer: asking before risky steps and before every click is on; voice approvals, History and the daily update check are off. Your other choices are kept. This happens once; you can change any of it under Privacy and safety.",
-      "saferDefaultsBlocked": "openSkydive could not make the older install's settings safer ({error}). settings.json was left as it was, and no task will start until it can be read and saved. Give your account access to the file and its folder, then start openSkydive again."
+      "saferDefaultsBlocked": "openSkydive could not make the older install's settings safer at {path} ({error}). The file was left exactly as it is; openSkydive will not delete or overwrite it, and no task will start until it can be read and saved. Check that your account can read and write the file and its folder, change the permissions yourself, then start openSkydive again.",
+      "saferDefaultsCorrupt": "openSkydive could not read the settings file at {path} ({place}): the JSON is not valid. The file was left exactly as it is, and no task will start until it is repaired; openSkydive will not delete, replace or overwrite it. To repair it safely: close openSkydive, copy the file somewhere else yourself, fix the copy's commas, quotes and braces in a text editor, then put the fixed copy back at the same path when you are ready. Start openSkydive again afterwards."
     },
     "unread": {
       "place": "line {line}, column {column}",
