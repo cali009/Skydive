@@ -53,7 +53,7 @@ Test: tests/unit_tests/test_journal_counts.py (a fake secret typed through the r
    tests/regression/compatibility/test_mcp_worker_failures.py updated for counted records.
 
 diff --git a/interface_adapter/mcp/diagnostics.py b/interface_adapter/mcp/diagnostics.py
-index db54dc1..8c0d960 100644
+index db54dc1..caa6fe9 100644
 --- a/interface_adapter/mcp/diagnostics.py
 +++ b/interface_adapter/mcp/diagnostics.py
 @@ -5,12 +5,18 @@
@@ -465,7 +465,7 @@ index db54dc1..8c0d960 100644
 +    sid = user_sid()
 +    # One grant per call: icacls takes one Sid:perm after each /grant[:r].
 +    icacls(folder, "/inheritance:r", "/grant:r", "*" + sid + ":(OI)(CI)F")
-+    icacls(folder, "/grant:r", "*S-1-5-18:(OI)(CI)F")
++    icacls(folder, "/remove:g", "OWNER RIGHTS", "/grant:r", "*S-1-5-18:(OI)(CI)F")
 +    verify(folder, protected=True)
 +
 +
