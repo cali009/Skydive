@@ -111,6 +111,10 @@ class ModelSettings:
     max_tokens: int = MAX_OUTPUT_TOKENS
     endpoint_profile: str | None = None
     through_gateway: bool = field(default=False, compare=False)
+    # An address the person chose (custom server, server for a provider without a key, or a gateway): its client must
+    # not follow a redirect away from it, and its check must not either. Listed provider addresses keep their own
+    # behaviour. Not part of what two settings are compared by.
+    no_redirects: bool = field(default=False, compare=False)
     marks_caching: bool = field(default=True, compare=False)
     # The provider chosen (a key of _PROVIDERS, or CUSTOM), for what only it understands (reasoning_request); not
     # read from the address, which a relay may change. Not part of what two settings are compared by.
@@ -133,38 +137,78 @@ def _is_set(env: Mapping[str, str], variable: str) -> bool:
     return bool((env.get(variable) or "").strip())
 
 
-def _loopback(host: str) -> bool:
-    if host.rstrip(".").lower() == "localhost":
-        return True
+# A plain DNS name (lower case already in urlsplit's hostname), with no trailing dot, no IDN and no encoded characters.
+_HOSTNAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*", re.IGNORECASE)
+# IPv6 literals arrive in brackets; urlsplit takes the brackets off before giving us the hostname.
+_IPV6 = re.compile(r"[0-9a-f:.]+", re.IGNORECASE)
+
+
+def _literal_host(host: str) -> tuple[str, bool]:
+    """The host as it was written, and whether it is a loopback address. ValueError for a look-alike or an
+    ambiguous name: a client may read short numeric forms such as 127.1 as this computer, so they are refused
+    rather than guessed at. Only localhost, 127.0.0.0/8, ::1 and IPv4-mapped loopback count as here."""
+    if not host or not host.isascii():
+        raise ValueError
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
+        address = None
+    if address is not None:
+        return host, (getattr(address, "ipv4_mapped", None) or address).is_loopback
+    name = host.lower()
+    if name == "localhost":
+        return name, True
+    if ((":" in host and not _IPV6.fullmatch(host)) or (":" not in host and not _HOSTNAME.fullmatch(host))
+            or "localhost" in name or name.startswith(("127.", "0x7f", "0177.", "::1", "::ffff:127."))
+            or name == "127" or name.replace(".", "").isdigit()):
+        raise ValueError
+    return name, False
+
+
+def _loopback(host: str) -> bool:
+    try:
+        return _literal_host(host)[1]
+    except ValueError:
         return False
-    return (getattr(address, "ipv4_mapped", None) or address).is_loopback
 
 
-def gateway(env: Mapping[str, str], variable: str = GATEWAY_VARIABLE,
+def checked(env: Mapping[str, str], variable: str,
             schemes: tuple[str, str] = ("https", "http")) -> str | None:
+    """The address in `variable`, checked before anything is sent to it. None when it is unset or empty. A remote
+    server needs the secure scheme; the plain one is only for a loopback address (OmniRoute and other relays on
+    this computer). Credentials, queries, fragments, look-alike hosts and unreadable ports are refused."""
     address = (env.get(variable) or "").strip()
     if not address:
         return None
     secure, plain = schemes
     try:
+        if (not address.isascii() or "\\" in address or "?" in address or "#" in address
+                or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in address)):
+            raise ValueError
         parts = urlsplit(address)
-        host, _ = parts.hostname, parts.port
+        _ = parts.port  # a port must be a number in range
+        if (parts.username is not None or parts.password is not None or "@" in parts.netloc
+                or "%" in parts.netloc):
+            raise ValueError
+        _, here = _literal_host(parts.hostname or "")
+        if not (parts.scheme == secure or parts.scheme == plain and here):
+            raise ValueError
     except ValueError:
-        host = None
-    if (not host or parts.username is not None or parts.password is not None or "?" in address or "#" in address
-            or not (parts.scheme == secure or parts.scheme == plain and _loopback(host))):
-        raise ConfigError(Message("failed.badAddress", variable=variable, secure=secure, plain=plain))
+        raise ConfigError(Message("failed.badAddress", variable=variable, secure=secure, plain=plain)) from None
     return address
 
 
+def gateway(env: Mapping[str, str], variable: str = GATEWAY_VARIABLE,
+            schemes: tuple[str, str] = ("https", "http")) -> str | None:
+    return checked(env, variable, schemes)
+
+
 def _custom(model: str, env: Mapping[str, str]) -> ModelSettings:
-    if not _is_set(env, CUSTOM_BASE_VARIABLE):
+    address = checked(env, CUSTOM_BASE_VARIABLE)
+    if address is None:
         raise MissingKey(CUSTOM_BASE_VARIABLE, Message("failed.noAddress", variable=CUSTOM_BASE_VARIABLE))
     key_env = CUSTOM_KEY_VARIABLE if _is_set(env, CUSTOM_KEY_VARIABLE) else None
-    return ModelSettings(api_base=env[CUSTOM_BASE_VARIABLE].strip(), api_key_env=key_env, model=model)
+    return ModelSettings(api_base=address, api_key_env=key_env, model=model, no_redirects=True)
 
 
 def resolve(provider: str, model: str, env: Mapping[str, str]) -> ModelSettings:
@@ -181,8 +225,8 @@ def _resolve(provider: str, model: str, env: Mapping[str, str]) -> ModelSettings
         raise UnknownProvider(provider)
     api_base, key_env = _PROVIDERS[name]
     if key_env is None:
-        given = env[SERVER_VARIABLE].strip() if _is_set(env, SERVER_VARIABLE) else api_base
-        return ModelSettings(api_base=given, api_key_env=None, model=model)
+        given = checked(env, SERVER_VARIABLE) or api_base
+        return ModelSettings(api_base=given, api_key_env=None, model=model, no_redirects=True)
     address = gateway(env)
     if not _is_set(env, key_env):
         raise MissingKey(key_env, Message("failed.setKey", variable=key_env, provider=name))
@@ -195,13 +239,17 @@ def _resolve(provider: str, model: str, env: Mapping[str, str]) -> ModelSettings
         settings = replace(settings, endpoint_profile=OPENROUTER_PROFILE)
     if address is None:
         return settings
-    return replace(settings, api_base=address, through_gateway=True,
+    return replace(settings, api_base=address, through_gateway=True, no_redirects=True,
                    endpoint_profile=settings.endpoint_profile or _DIALECTS.get(name),
                    marks_caching=settings.endpoint_profile is not None)
 
 
 def on_this_computer(address: str) -> bool:
-    return _loopback(urlsplit(address).hostname or "")
+    """Whether this address is a server on this computer, so no proxy may carry its traffic elsewhere."""
+    try:
+        return _loopback(urlsplit(address).hostname or "")
+    except ValueError:
+        return False
 
 
 def from_env(env: Mapping[str, str]) -> ModelSettings:

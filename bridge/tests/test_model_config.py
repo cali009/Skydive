@@ -119,7 +119,7 @@ def test_custom_takes_its_address_and_key_from_the_environment():
 
 
 def test_custom_without_a_key_is_allowed_for_servers_that_need_none():
-    assert resolve("custom", "m", {"OPENSKYDIVE_API_BASE": "http://box:8000/v1"}).api_key_env is None
+    assert resolve("custom", "m", {"OPENSKYDIVE_API_BASE": "https://box:8000/v1"}).api_key_env is None
 
 
 def test_custom_without_an_address_is_an_error_that_names_the_variable():
@@ -262,6 +262,6 @@ def test_a_server_without_a_key_is_reached_at_the_address_the_app_gives(provider
 
 
 def test_the_servers_address_moves_no_provider_that_takes_a_key():
-    env = {"OPENSKYDIVE_SERVER_URL": "https://gpu.example.com/v1", "OPENAI_API_KEY": "k", "OPENSKYDIVE_API_BASE": "http://custom/v1"}
+    env = {"OPENSKYDIVE_SERVER_URL": "https://gpu.example.com/v1", "OPENAI_API_KEY": "k", "OPENSKYDIVE_API_BASE": "https://custom/v1"}
     assert resolve("openai", "m", env).api_base == "https://api.openai.com/v1"
-    assert resolve("custom", "m", env).api_base == "http://custom/v1"
+    assert resolve("custom", "m", env).api_base == "https://custom/v1"

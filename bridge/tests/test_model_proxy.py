@@ -12,7 +12,7 @@ from urllib.request import Request
 import pytest
 
 from openskydive_bridge import doctor, model_proxy
-from openskydive_bridge.model_config import from_env
+from openskydive_bridge.model_config import ModelSettings
 from openskydive_bridge.real_agent import RealAgent
 
 from .socks_stand_in import socks_proxy
@@ -104,10 +104,17 @@ def custom(port, host=HOST):
     return {"OPENSKYDIVE_PROVIDER": "custom", "OPENSKYDIVE_MODEL": "m", "OPENSKYDIVE_API_BASE": f"http://{host}:{port}/v1"}
 
 
+def unchecked(env):
+    """The stand-in speaks plain HTTP to a name that resolves nowhere, and these tests are about which proxy a
+    request takes, not about the address check that refuses such an address (test_address_policy.py). Give the
+    client the same settings it would have had after that check, so the stand-in can stand for one elsewhere."""
+    return ModelSettings(api_base=env["OPENSKYDIVE_API_BASE"], api_key_env=None, model="m")
+
+
 async def ask(env):
     pytest.importorskip("computer_use_agent")
     with contextlib.suppress(Exception):  # the stand-in's answer is not a whole one; what it was asked counts
-        await RealAgent(env)._model(from_env(env)).invoke("Hello", timeout=5)
+        await RealAgent(env)._model(unchecked(env)).invoke("Hello", timeout=5)
 
 
 @pytest.mark.parametrize("kind", ["macOS", "Windows", "ALL_PROXY", "GNOME"])
@@ -118,7 +125,7 @@ async def test_a_task_and_the_check_reach_the_model_through_a_socks_proxy(system
             env = custom(model.server_address[1])
             await ask(env)
             assert hosts == [HOST] and model.seen == ["/v1/chat/completions"]
-            ping = await asyncio.to_thread(doctor._ping, from_env(env), env, doctor.send_request)
+            ping = await asyncio.to_thread(doctor._ping, unchecked(env), env, doctor.send_request)
             assert ping.ok and hosts == [HOST, HOST] and len(model.seen) == 2
 
 
@@ -129,7 +136,7 @@ async def test_a_model_on_this_computer_is_never_reached_through_a_proxy(system,
         system(as_system(kind, port))
         env = custom(model.server_address[1], "127.0.0.1")
         await ask(env)
-        assert (await asyncio.to_thread(doctor._ping, from_env(env), env, doctor.send_request)).ok
+        assert (await asyncio.to_thread(doctor._ping, unchecked(env), env, doctor.send_request)).ok
         assert len(model.seen) == 2 and proxy.connections == 0
 
 
@@ -141,7 +148,7 @@ async def test_a_model_the_computers_settings_leave_out_is_reached_directly(syst
         system(as_system(kind, proxy.server_address[1]), left_out=[exception])
         env = custom(model.server_address[1], "127.0.0.1")
         await ask(env)
-        assert (await asyncio.to_thread(doctor._ping, from_env(env), env, doctor.send_request)).ok
+        assert (await asyncio.to_thread(doctor._ping, unchecked(env), env, doctor.send_request)).ok
         assert len(model.seen) == 2 and proxy.connections == 0
 
 
@@ -161,7 +168,7 @@ async def test_a_proxy_with_no_scheme_is_used(system):
 async def test_a_socks4_proxy_is_an_unreached_model(system):
     system(as_system("SOCKS4", 1))
     env = custom(82)
-    ping = await asyncio.to_thread(doctor._ping, from_env(env), env, doctor.send_request)
+    ping = await asyncio.to_thread(doctor._ping, unchecked(env), env, doctor.send_request)
     assert not ping.ok and "socks4" in ping.reason
 
 
@@ -242,5 +249,5 @@ def test_http_all_proxy_also_carries_the_model_check(monkeypatch):
         monkeypatch.setattr(model_proxy, "getproxies", lambda: {"all": f"http://127.0.0.1:{proxy.server_port}"})
         monkeypatch.setattr(model_proxy, "proxy_bypass", lambda host: False)
         env = custom(81)
-        assert doctor._ping(from_env(env), env, doctor.send_request).ok
+        assert doctor._ping(unchecked(env), env, doctor.send_request).ok
         assert proxy.seen == [f"http://{HOST}:81/v1/chat/completions"]

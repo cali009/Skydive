@@ -976,13 +976,13 @@ Your notes stay here, and none goes with any request.
 - OPENSKYDIVE_API_BASE
 - Enter the server address.
 + nowhere
-+ Enter an address that starts with http:// or https://, with no key in it.
++ A remote server needs an https:// address; http:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, keys in the address, queries and fragments are refused.
 
 ## models, no model
 (as before, but)
 - Custom server · m1
 - nowhere
-- Enter an address that starts with http:// or https://, with no key in it.
+- A remote server needs an https:// address; http:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, keys in the address, queries and fragments are refused.
 - Your tasks are set to run on custom/m1. Your voice is set to dictation.
 + Custom server ·
 + http://localhost:1/v1

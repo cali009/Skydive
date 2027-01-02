@@ -33,11 +33,20 @@ The full design is `F02_DESIGN.md`; earlier detail is in `SECURITY_AUDIT.md`,
   and both READMEs. No dependency or workflow change, no upstream issue posted
   (draft only), no log read/changed/deleted. Full detail: `HANDOFF.md`
   § F-02 implementation and the `0119` patch note.
-- **Next after review:** the corrupt-settings notice fix and F-04 (stop), then
-  Task 5 (OmniRoute verification script; CI cannot reach the user's localhost,
-  done only when the user's results show text/image/tool-call), then Task 6
-  (prioritized improvements, no implementation). F-04 and Tasks 5/6 have not
-  started.
+- **Current step: F-04 implemented, STOPPING FOR REVIEW.** The corrupt-settings
+  notice fix was accepted; F-04 is done on its own. HTTPS for remote custom
+  servers, plain HTTP/WS only for true loopback (OmniRoute keeps working), one
+  shared address check before keys/audio/pictures are sent (saved settings,
+  shell and environment overrides included), look-alike and credential-bearing
+  hosts refused, no redirect off an approved address, no system proxy for
+  loopback traffic, both HTTP and WebSocket clients, clear translated errors and
+  tests per case. F-13's `OPENSKYDIVE_GEMINI_URL` was reviewed and uses the same
+  check. No dependency or workflow change; no new network destination. Detail:
+  `HANDOFF.md` § F-04 and `SECURITY_AUDIT.md` §§ F-04/F-13.
+- **Next after review:** Task 5 (OmniRoute verification script; CI cannot reach
+  the user's localhost, done only when the user's results show
+  text/image/tool-call), then Task 6 (prioritized improvements, no
+  implementation). Tasks 5/6 have not started.
 
 ## 2. What F-02 is and what the design proposes
 
@@ -167,13 +176,20 @@ strict formats, with tests that a password-like word is dropped.
 ## 5. What was not run / unverified
 
 No driver, bridge or app run; no log produced, ACL inspected, crash dump captured
-or secret-scanning test executed for this step; the docs-only push starts another
-CI run, which is not awaited or used as evidence. No patch written, no upstream
-issue filed, no
-dependency/workflow change, no deletion or permission change of any existing
-log, no F-04 fix, OmniRoute script or Task 6 proposal. Findings about the
-external driver come from a read-only fetch of its pinned commit into `/tmp`
-(outside the workspace) plus `docs/privacy.md`, not a live reproduction.
+or secret-scanning test executed for the F-02 step; the docs-only push starts
+another CI run, which is not awaited or used as evidence. No patch written beyond
+`0119`, no upstream issue filed, no dependency/workflow change, no deletion or
+permission change of any existing log, no OmniRoute script or Task 6 proposal.
+Findings about the external driver come from a read-only fetch of its pinned
+commit into `/tmp` (outside the workspace) plus `docs/privacy.md`, not a live
+reproduction.
+
+For F-04 the sandbox has no Rust toolchain and no Python 3.12, so `cargo test` /
+`cargo clippy` and the full 3.12 bridge suite run only in Windows CI; a local
+3.11 copy of the bridge with the one PEP 701 f-string rewritten in `/tmp` (not in
+the workspace) let the previously uncollectable voice/proxy suites run. No app,
+doctor or live WebSocket connection to a real server was launched. Full details
+of what was and was not run go with the F-04 commit/run report.
 
 ## 6. Standing constraints
 

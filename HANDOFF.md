@@ -8,7 +8,8 @@ Windows failure baseline, merge gate and `_read_within` design are in this file
 `36729ee` + `164d4b4`, with Windows CI run
 https://github.com/cali009/Skydive/actions/runs/53189082823 and the
 baseline-aware merge gate applied below. The F-02 design is in `F02_DESIGN.md`;
-the implementation is § F-02 implementation below. F-04 and Tasks 5/6 not started.
+the implementation is § F-02 implementation below. **F-04 is implemented (§ F-04 below),
+STOPPING FOR REVIEW**; Tasks 5/6 not started.
 
 The user supplied the full task definitions in chat (there is no issue or file for
 them). Work proceeds in order with a review stop after each: 2b → 3 → 4 → 5 → 6.
@@ -668,6 +669,47 @@ separately-reported flaky signature; no test was skipped, loosened, retried or
 marked xfail, and no workflow or dependency was changed. The baseline commit
 `b243af6`'s completed full run `53197711167` had 18 failures too — 17 baseline
 plus the other known flake — which is the comparison control for this gate.
+
+## F-04 — HTTPS for remote custom servers: DONE, STOPPING FOR REVIEW
+
+The user accepted the corrupt-notice fix and asked for F-04 only. No dependency
+or workflow change, no Task 5/6 work. The rules are: HTTPS for remote custom
+servers; plain HTTP only for true loopback (`localhost`, `127.0.0.0/8`, `::1`),
+so OmniRoute at `http://localhost:20128/v1` still works; validate before any key,
+audio or screenshot is sent, including saved settings and environment overrides
+(F-13 reviewed); refuse look-alike hosts and credentials in the address; no
+redirect to an unapproved or non-HTTPS address; a system proxy must not carry
+loopback traffic off the PC; both HTTP and WebSocket connections; clear error and
+a test for each case.
+
+**What changed:**
+- `bridge/openskydive_bridge/model_config.py`: `checked()` is the one check for a
+  chosen address, called by `_custom` (`OPENSKYDIVE_API_BASE`), the no-key
+  providers' `OPENSKYDIVE_SERVER_URL`, and `gateway()` (also
+  `OPENSKYDIVE_GEMINI_URL` with `wss`/`ws`). It reads the literal host, not a URL
+  parser's normalised one, so short numeric forms, trailing dots, IDN and names
+  such as `localhost.example.com` / `127.0.0.1.example.com` are refused as
+  look-alikes; userinfo, `?`, `#`, `%` in the authority and out-of-range ports are
+  refused too. `ModelSettings.no_redirects` marks every chosen address.
+- `real_agent._reach`, `doctor._ping`, `model_proxy.give_to` and the new
+  `ws_connect.without_redirects` (used by `live_gemini`, `live_brain`,
+  `live_qwen`, `live_openai_realtime`, `minicpm_session`): a chosen address's
+  client and setup check follow no redirect, a loopback address gets no proxy at
+  all, and an openJiuwen client whose mounts/redirects cannot be controlled is
+  refused rather than trusted. `voice_proxy.proxy_for` keeps loopback WS direct.
+- `src-tauri/src/address.rs` (new), `settings.rs::check_since`,
+  `app.rs::store_key`, `src/settings/modelPicker.ts`: the same rules are applied
+  before an address or its key is saved in the core and in the Settings form.
+- Clear errors `failed.badAddress` (rewritten) and `failed.addressUnsure`, with
+  the zh-CN translations and the Settings copy updated; the behaviour is named in
+  `docs/privacy.md`, `docs/models.md` and `SECURITY_AUDIT.md` §§ F-04/F-13.
+- Tests for each case: `bridge/tests/test_address_policy.py` (new), additions to
+  `test_model_config.py`, `test_model_proxy.py`, `tests/modelPicker.test.ts`,
+  `src-tauri/src/address.rs` and `settings.rs` tests; `test_gateway.py`,
+  `test_live_gemini.py`, `test_chat_wire.py` and the screen snapshots kept up to
+  date. Existing proxy stand-ins that use plain HTTP to a name that resolves
+  nowhere now give the client unchecked `ModelSettings` (their subject is proxy
+  choice, not address policy); no test was skipped, loosened or xfailed.
 
 ## Corrupt-settings notice + F-02 fallback check: DONE, STOPPING FOR REVIEW
 

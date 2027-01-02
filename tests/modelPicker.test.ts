@@ -189,6 +189,18 @@ describe("model picker", () => {
     expect(api.writes).toEqual(["model custom/my-model at http://localhost:8000/v1"]);
   });
 
+  it.each([
+    "http://localhost:20128/v1", "http://LOCALHOST:20128/v1", "http://127.0.0.1:18094/v1",
+    "http://127.0.0.2:8000/v1", "http://[::1]:8000/v1", "http://[::ffff:127.0.0.1]:8000/v1",
+    "https://my-server/v1", "https://my-server:8443/v1", "https://192.168.1.5:8000/v1",
+  ])("saves %s, an approved address", async (address) => {
+    await open({ provider: "custom", model: "my-model" });
+    control("Address").value = address;
+    await save();
+    expect(alert()).toBe("");
+    expect(api.writes).toEqual([`model custom/my-model at ${address}`]);
+  });
+
   it("shows the saved address again, and keeps it while another provider is in use", async () => {
     api.found.add("OPENROUTER_API_KEY");
     await open(OPENROUTER, "https://my-server/v1");
@@ -221,26 +233,26 @@ describe("model picker", () => {
     }
     control("Address").value = "https://user:secret@gpu.example.com/v1";
     await save();
-    expect(alert()).toContain("with no key in it");
+    expect(alert()).toContain("keys in the address");
   });
 
   it("keeps the other server's address, and sends none for a provider that has its own", async () => {
     api.found.add("OPENROUTER_API_KEY");
-    const inUse = { model: OPENROUTER, customAddress: null, serverAddresses: { lmstudio: "http://studio/v1" } };
+    const inUse = { model: OPENROUTER, customAddress: null, serverAddresses: { lmstudio: "https://studio/v1" } };
     root.replaceChildren(createModelPicker(api, { locale: "en", inUse, tasks: () => ({ model: inUse.model, taskModel: "configured", privateMode: false }), saveLabel: "Save", actions: [], saved: () => {} }));
     await flush();
     expect(row("Address")).toBeNull();
     await save();
     expect(api.server).toBeUndefined();
     await pick("ollama");
-    control("Address").value = "http://gpu:11434/v1";
+    control("Address").value = "https://gpu:11434/v1";
     await save();
-    expect(api.server).toEqual({ provider: "ollama", address: "http://gpu:11434/v1" });
+    expect(api.server).toEqual({ provider: "ollama", address: "https://gpu:11434/v1" });
     // Another window moved LM Studio meanwhile: its address stays as stored.
-    const now = { ...inUse, serverAddresses: { lmstudio: "http://moved/v1", ollama: "http://old/v1" } };
+    const now = { ...inUse, serverAddresses: { lmstudio: "https://moved/v1", ollama: "https://old/v1" } };
     const model = { provider: "ollama", model: "m" };
     expect(changed(now, { model, server: api.server! })).toEqual({
-      ...now, model, serverAddresses: { lmstudio: "http://moved/v1", ollama: "http://gpu:11434/v1" },
+      ...now, model, serverAddresses: { lmstudio: "https://moved/v1", ollama: "https://gpu:11434/v1" },
     });
   });
 
@@ -297,12 +309,30 @@ describe("model picker", () => {
     "https://:secret@my-server/v1",
     "https://my-server/v1?key=secret",
     "https://my-server/v1#secret",
+    // Remote plain HTTP, look-alike hosts and other ways of writing an address that is not this computer's.
+    "http://my-server/v1",
+    "http://localhost.example.com/v1",
+    "https://localhost.example.com/v1",
+    "http://127.0.0.1.example.com/v1",
+    "https://127.0.0.1.example.com/v1",
+    "http://localhost./v1",
+    "http://127.0.0.1./v1",
+    "http://127.1/v1",
+    "http://2130706433/v1",
+    "http://0x7f000001/v1",
+    "http://127.000.000.1/v1",
+    "http://[::ffff:127.999.999.999]/v1",
+    "https://user:secret@my-server/v1",
+    "https://my-server:65536/v1",
+    "https://my%2dserver/v1",
+    "https://loc\u0430lhost/v1",
+    "https://[::1/v1",
   ])("refuses %s as an address, so no key ends up in the settings file", async (address) => {
     await open({ provider: "custom", model: "my-model" });
     control("Address").value = address;
     control("API key").value = "sk-test";
     await save();
-    expect(alert()).toBe("Enter an address that starts with http:// or https://, with no key in it.");
+    expect(alert()).toBe("A remote server needs an https:// address; http:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, keys in the address, queries and fragments are refused.");
     expect(api.writes).toEqual([]);
   });
 

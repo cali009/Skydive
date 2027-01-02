@@ -25,6 +25,7 @@ from .live_port import INTENT
 from .chat_wire import BROKE_OFF, ConnectionClosedByModel, ModelNotRunning, ModelRefused
 from .messages import Message
 from .model_config import ConfigError
+from .ws_connect import without_redirects
 
 if TYPE_CHECKING:
     from websockets.asyncio.client import ClientConnection
@@ -142,7 +143,7 @@ class MiniCpmSession:
         import websockets  # the live extra has it
 
         for left in reversed(range(RELEASE_LOOKS)):
-            ws = self._ws = await websockets.connect(f"{self._url}?mode=omni", proxy=None, max_size=16 << 20)
+            ws = self._ws = await without_redirects(websockets.connect(f"{self._url}?mode=omni", proxy=None, max_size=16 << 20))
             try:
                 await self._until("session.queue_done")
                 await self._send("session.init", payload=setup)

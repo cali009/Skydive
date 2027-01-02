@@ -75,6 +75,7 @@ from .tree_lines import MAX_DIGITS, Span, by_themselves_on, shared_role
 from .typed_text import LINES, NOT_CONFIRMED, NOT_SELECTED, can_paste_over, entering, may_paste, pastes_slowly, quote as _quote
 from .voice_numbers import in_digits
 from .voice_proxy import proxy_for
+from .ws_connect import without_redirects
 
 _LOG = logging.getLogger(__name__)
 
@@ -1315,8 +1316,9 @@ class QwenWire:
         key = (self._env.get(KEY_VARIABLE) or "").strip()
         if not key:
             raise ValueError(Message("failed.noDashscopeKey"))
-        self.ws = await websockets.connect(self._url, proxy=proxy_for(self._url), additional_headers={"Authorization": "Bearer " + key},
-                                           open_timeout=15, max_size=16 << 20)
+        self.ws = await without_redirects(websockets.connect(self._url, proxy=proxy_for(self._url),
+                                           additional_headers={"Authorization": "Bearer " + key},
+                                           open_timeout=15, max_size=16 << 20))
         await self._send("session.update", session={
             "modalities": ["text"], "instructions": instructions, "turn_detection": None,
             "tools": [{"type": "function", "function": t} for t in tools]})

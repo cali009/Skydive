@@ -115,11 +115,64 @@ export function isReady(choice: Pick<Settings, "model" | "customAddress">, statu
   return choice.customAddress !== null || status.addressFound;
 }
 
-/** A base address without a key in it: the settings file keeps it as plain text. */
+/** A plain DNS name; no IDN, no encoded characters and no trailing dot, as the bridge and the core read it too. */
+const HOST_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+const IPV6_LITERAL = /^\[[0-9a-f:.]+\]$/i;
+
+/** The authority's host as written: URL normalises short numeric forms such as 127.1, so never trust its hostname. */
+function literalHost(authority: string): string | null {
+  if (authority.includes("@") || authority.includes("%")) return null;
+  if (authority.startsWith("[")) {
+    const close = authority.indexOf("]");
+    if (close < 0) return null;
+    const port = authority.slice(close + 1);
+    if (port !== "" && !/^:\d{1,5}$/.test(port)) return null;
+    return authority.slice(0, close + 1);
+  }
+  const [host, port, ...more] = authority.split(":");
+  if (more.length > 0 || (port !== undefined && !/^\d{1,5}$/.test(port))) return null;
+  return host ?? null;
+}
+
+/** A numeric address as the bridge's and the core's parsers read it: no leading zeros, no part above 255. */
+function ipLiteral(name: string): boolean {
+  const parts = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(name);
+  return parts !== null && parts.slice(1).every((part) => Number(part) <= 255 && String(Number(part)) === part);
+}
+
+/** Only localhost, 127.0.0.0/8, ::1 and IPv4-mapped loopback are servers on this computer. */
+function onThisComputer(host: string): boolean {
+  const name = host.toLowerCase();
+  if (name === "localhost") return true;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(name);
+  if (v4) return ipLiteral(name) && Number(v4[1]) === 127;
+  const bracketed = /^\[(.+)\]$/.exec(name)?.[1];
+  if (bracketed === "::1") return true;
+  const mapped = /^::ffff:(127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(bracketed ?? "");
+  return mapped !== null && ipLiteral(mapped[1]!);
+}
+
+/** A name written to look like this computer (but not one of its addresses) is always refused. */
+function looksLikeHere(name: string): boolean {
+  return name.includes("localhost") || name.startsWith("127.") || name === "127" || /^\d+$/.test(name)
+    || name.startsWith("0x7f") || name.startsWith("0177.") || name.startsWith("::1")
+    || name.startsWith("::ffff:127.") || name.replace(/\./g, "").match(/^\d+$/) !== null;
+}
+
+/** A base address without a key in it: HTTPS for remote servers, plain HTTP only for one on this computer. The
+ * settings file keeps it as plain text, so the bridge and the core check the same rules again before sending. */
 function isServerAddress(text: string): boolean {
-  if (!/^https?:\/\/[^?#]+$/i.test(text) || !URL.canParse(text)) return false;
+  if (!/^https?:\/\/[\x21-\x7e]+$/i.test(text) || /[?#\\]/.test(text) || !URL.canParse(text)) return false;
   const url = new URL(text);
-  return url.username + url.password === "";
+  if (url.username + url.password !== "") return false;
+  const authority = text.slice(text.indexOf("://") + 3).split("/")[0]!;
+  const host = literalHost(authority);
+  if (host === null) return false;
+  const name = host.toLowerCase();
+  const here = onThisComputer(host);
+  const shaped = IPV6_LITERAL.test(host) || HOST_NAME.test(host);
+  if (!shaped || (!here && !ipLiteral(name) && looksLikeHere(name))) return false;
+  return url.protocol === "https:" || (url.protocol === "http:" && here);
 }
 
 /** The listed provider with this id, or the first one, as for Demo, which is not listed. */

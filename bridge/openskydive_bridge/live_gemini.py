@@ -38,6 +38,7 @@ from .live_qwen import (AUDIO_SENT_BYTES_PER_S, NOT_SENT_LOW_BYTES, PROGRESS_NOT
                         WRITE_LIMIT, TaskRules)
 from .model_config import gateway
 from .voice_proxy import proxy_for
+from .ws_connect import without_redirects
 from .voice_refusal import TOO_MANY, why
 
 if TYPE_CHECKING:
@@ -149,12 +150,6 @@ def _keep_unsent_here(ws: ClientConnection) -> None:
             pass
 
 
-def _stay(redirected: object) -> Exception:
-    if isinstance(redirected, Exception):
-        return redirected
-    raise ConnectionError("redirected")
-
-
 async def _dial(env: Mapping[str, str], url: str, model: str) -> ClientConnection:
     key = (env.get(KEY_VARIABLE) or "").strip()
     if not key:
@@ -168,10 +163,7 @@ async def _dial(env: Mapping[str, str], url: str, model: str) -> ClientConnectio
     try:
         dialing = websockets.connect(url, proxy=proxy_for(url), additional_headers={"x-goog-api-key": key},
                                      max_size=None, open_timeout=15, write_limit=WRITE_LIMIT)
-        for follows in ("process_redirect", "handle_redirect"):
-            if hasattr(dialing, follows):
-                setattr(dialing, follows, _stay)
-        ws = await dialing
+        ws = await without_redirects(dialing)
     except Exception as error:  # noqa: BLE001 - the message may carry the request: only its kind goes on
         raise ConnectionError(type(error).__name__) from None
     _keep_unsent_here(ws)

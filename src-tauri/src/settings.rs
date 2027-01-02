@@ -428,9 +428,18 @@ impl Settings {
     /// Why these settings cannot be saved over `before`, in words for the person.
     pub fn check_since(&self, before: &Settings) -> Result<(), Said> {
         match &self.qwen_workspace {
-            Some(workspace) if self.qwen_workspace != before.qwen_workspace => workspace.check(),
-            _ => Ok(()),
+            Some(workspace) if self.qwen_workspace != before.qwen_workspace => workspace.check()?,
+            _ => {}
         }
+        // An address in a file written by hand or from an older install is checked as one a window enters: no key,
+        // picture or task text goes to it until it is a permitted one.
+        if let Some(address) = self.custom_address.as_deref() {
+            crate::address::checked(address, ADDRESS_VARIABLE)?;
+        }
+        for address in self.server_addresses.values() {
+            crate::address::checked(address, SERVER_VARIABLE)?;
+        }
+        Ok(())
     }
 
     /// The brain that decides the next task: the one chosen here, and none in Private mode.
@@ -1509,6 +1518,23 @@ mod tests {
             assert!(qwen(QwenRegion::Beijing, bad).check_since(&Settings::default()).is_err(), "{bad:?}");
         }
         assert_eq!(Settings::default().check_since(&Settings::default()), Ok(()));
+    }
+
+    #[test]
+    fn a_saved_address_is_checked_again_before_any_settings_change_is_saved() {
+        let before = Settings::default();
+        for address in ["https://my-server/v1", "http://localhost:20128/v1", "http://127.0.0.1:18094/v1"] {
+            assert_eq!(custom(Some(address)).check_since(&before), Ok(()), "{address}");
+            let ollama = Settings { model: ModelRef::parse("ollama/m").unwrap(), server_addresses: [("ollama".to_string(), address.to_string())].into_iter().collect(), ..before.clone() };
+            assert_eq!(ollama.check_since(&before), Ok(()), "{address}");
+        }
+        for address in ["http://my-server/v1", "https://name:secret@my-server/v1", "https://127.0.0.1.example.com/v1",
+                        "http://localhost.example.com/v1", "https://my-server/v1?key=1", "https://my-server:port/v1"] {
+            let notice = custom(Some(address)).check_since(&before).unwrap_err();
+            assert_eq!(notice.code(), Some("failed.badAddress"), "{address}");
+            let ollama = Settings { model: ModelRef::parse("ollama/m").unwrap(), server_addresses: [("ollama".to_string(), address.to_string())].into_iter().collect(), ..before.clone() };
+            assert_eq!(ollama.check_since(&before).unwrap_err().code(), Some("failed.badAddress"), "{address}");
+        }
     }
 
     #[test]

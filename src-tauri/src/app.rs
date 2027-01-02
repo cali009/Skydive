@@ -1550,7 +1550,12 @@ async fn brain_status(app: AppHandle) -> BTreeMap<&'static str, crate::brain::St
 #[tauri::command]
 fn store_key(app: AppHandle, core: tauri::State<'_, Core>, variable: String, key: String, server: Option<String>) -> Result<(), Said> {
     let settings = core.store.load();
-    keys::store_key(&server_vault(&settings, server.as_deref()), &variable, &key)?;
+    let vault = server_vault(&settings, server.as_deref());
+    if variable == keys::SERVER_KEY {
+        // A key for a custom server is never kept under an address that a request may not be sent to.
+        crate::address::checked(&vault.address(), ADDRESS_VARIABLE)?;
+    }
+    keys::store_key(&vault, &variable, &key)?;
     core.agent.restart();
     start_bridge(&app);
     // The windows read which voice is set up when they hear of changed settings, and a key can complete it.

@@ -26,7 +26,7 @@ only files added/changed by this task are `SECURITY_AUDIT.md` and `HANDOFF.md`.
 | F-01 | Confirmed | **High** | Settings / all areas | An older install's saved `settings.json` keeps the risky old values; no migration exists |
 | F-02 | Confirmed | **High** | Logs | Was: the computer-use driver's own log kept step code, typed text and passwords in plain text, with no size limit and no off switch. Fixed by patch `0119` (count-only by default, capped, permission-checked, fail closed) |
 | F-03 | Confirmed | **Medium** | Logs / providers | `history.jsonl` keeps the full request and summary in plain text when History is on |
-| F-04 | Confirmed | **Medium** | Providers / keys | The custom-server address has no scheme/host checks (unlike the gateway path): key + screenshots can go over plain HTTP to any host |
+| F-04 | Confirmed, fixed | **Medium** | Providers / keys | Was: the custom-server address had no scheme/host checks (unlike the gateway path), so key + screenshots could go over plain HTTP to any host |
 | F-05 | Confirmed | **Medium** | MCP | `mcp.json` on Windows gets inherited ACLs, and `OPENSKYDIVE_MCP_FILE` can move the token to an arbitrary folder |
 | F-06 | Confirmed | **Low** | MCP / data sent | MCP tool instructions still tell calling agents "In Normal mode, the default" — stale after the new defaults |
 | F-07 | Confirmed | **Low** | Keys / logs | `redact.py` deliberately skips short/digit-free keys and scrubs each stderr write on its own |
@@ -175,7 +175,7 @@ same ideas as `redact.py`; document the file's location and how to delete it whe
 
 ---
 
-## F-04 — Custom/gateway address can send the key and screenshots in cleartext — **Confirmed, Medium**
+## F-04 — Custom/gateway address can send the key and screenshots in cleartext — **Confirmed, Medium, fixed**
 
 `bridge/openskydive_bridge/model_config.py:163-167` (`_custom` takes `OPENSKYDIVE_API_BASE` verbatim — no
 scheme, host or credential checks), `bridge/openskydive_bridge/model_config.py:146-160` (`gateway()` is the
@@ -206,6 +206,21 @@ custom address (`https` for remote hosts, `http` only loopback); warn in the UI 
 remote address; validate `serverAddresses` for Ollama/LM Studio similarly; consider `follow_redirects=False`
 for the model client as `chat_wire.py` does; name the new behaviour in `docs/privacy.md` (destinations must
 be listed there per `AGENTS.md`).
+
+**Fix implemented:** `model_config.checked()` is now the one check for a chosen address (custom server,
+`OPENSKYDIVE_SERVER_URL`, `OPENSKYDIVE_GATEWAY_URL`, and `OPENSKYDIVE_GEMINI_URL` with `wss`/`ws`): secure scheme
+anywhere, plain scheme only for `localhost`, 127.0.0.0/8, `::1` or IPv4-mapped loopback, no credentials, queries,
+fragments, IDN/ambiguous names or look-alike loopback names, and a numeric port in range. It is called from
+`from_env`/`resolve` before the model client or the setup check is built. `ModelSettings.no_redirects` makes
+`real_agent._reach` and `doctor._ping` refuse redirects for a chosen address; `model_proxy.give_to` gives a
+loopback address no proxy at all, and `_reach` refuses an openJiuwen client whose proxy mounts and redirects it
+cannot control. `ws_connect.without_redirects` is used by the live WebSocket clients, including Gemini's key-
+bearing dial. The Settings form (`modelPicker.ts`) and the core's `check_since`/`store_key` (`address.rs`) check
+the same rules before an address or its key is saved. Clear error: `failed.badAddress` (and
+`failed.addressUnsure`), translated in the UI. Tests: `bridge/tests/test_address_policy.py`,
+`bridge/tests/test_model_config.py`, `bridge/tests/test_gateway.py`, `bridge/tests/test_model_proxy.py`,
+`tests/modelPicker.test.ts`, `src-tauri/src/address.rs`, `src-tauri/src/settings.rs`; the behaviour is named in
+`docs/privacy.md` and `docs/models.md`.
 
 ---
 
@@ -414,6 +429,12 @@ documented escape hatch rather than a hidden one.
 **Proposed fixes:** show the active voice/gateway destination in Settings → Voice, require an extra click
 when it is not a known provider host, and consider an allowlist for `wss` gateways while keeping loopback
 `ws` for local relays.
+
+**Reviewed with F-04:** `address()` still goes through `gateway()` with `("wss", "ws")`, but the shared check now
+also refuses look-alike loopback names, IDN and encoded hosts, and the WebSocket dial of every live client
+(`ws_connect.without_redirects`) cannot be redirected to another host. `ws` remains loopback only, `wss` is the
+only scheme for a remote gateway, and a loopback relay is never handed to a system proxy. Showing the active
+destination in Settings → Voice and a host allowlist remain out of scope (no new destination was added).
 
 ---
 

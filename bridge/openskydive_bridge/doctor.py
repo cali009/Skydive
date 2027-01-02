@@ -282,7 +282,8 @@ def _ping(settings: ModelSettings, env: Mapping[str, str], send: Sender) -> Ping
     if settings.client_provider == CHATGPT_CLIENT:
         return _ping_plan(settings, env, send) if _plan_token(env) else None  # the app's own check says why there is none
     request = _request(settings, env)
-    request.through_gateway = settings.through_gateway
+    # The check of a chosen address keeps to it as the model's client does: no redirect to an unapproved address.
+    request.through_gateway = settings.through_gateway or settings.no_redirects
     try:
         answer = send(request, PING_TIMEOUT)
     except OSError as error:

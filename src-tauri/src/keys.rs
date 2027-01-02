@@ -29,7 +29,8 @@ pub struct ServerVault<'a> {
 }
 
 impl ServerVault<'_> {
-    fn address(&self) -> String {
+    /// The custom server's address as the keychain entry names it, saved or from the login shell.
+    pub fn address(&self) -> String {
         self.settings.server_address(self.address, self.shell)
     }
 

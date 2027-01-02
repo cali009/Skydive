@@ -29,6 +29,7 @@ from .live_port import HeldCalls, LiveEvent, ServerError, SetupRefused
 from .live_voice import UNREPORTED_REPLY_USD
 from .live_qwen import NOT_SENT_LOW_BYTES, PROGRESS_NOTE, QUESTION_NOTE, WAITS_FOR_WORDS, WRITE_LIMIT, TaskRules
 from .voice_proxy import proxy_for
+from .ws_connect import without_redirects
 from .voice_refusal import closed_because, failed_reply, provider_error, why
 
 MODEL = "gpt-realtime-2.1"
@@ -184,8 +185,9 @@ class OpenAIRealtime(TaskRules):
     async def _connect(self):
         import websockets
         key = self._key()
-        ws = await websockets.connect(self._url, proxy=proxy_for(self._url), additional_headers={"Authorization": "Bearer " + key},
-                                      open_timeout=15, max_size=4 << 20, write_limit=WRITE_LIMIT)
+        ws = await without_redirects(websockets.connect(self._url, proxy=proxy_for(self._url),
+                                      additional_headers={"Authorization": "Bearer " + key},
+                                      open_timeout=15, max_size=4 << 20, write_limit=WRITE_LIMIT))
         sock = ws.transport.get_extra_info("socket") if getattr(ws, "transport", None) else None
         option = getattr(socket, "TCP_NOTSENT_LOWAT", None)
         if sock is not None and option is not None:

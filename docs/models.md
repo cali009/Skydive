@@ -37,8 +37,13 @@ custom server, only when it is the one in `OPENSKYDIVE_API_BASE`.
 
 For **Custom server** (**Other provider** or **Other server** in setup), enter the address up to the version, such as `http://localhost:8000/v1`. With no address
 entered, the app uses `OPENSKYDIVE_API_BASE` from your shell. The address is kept in the settings file as plain text.
-An address with a user name, a password, `?` or `#` is refused. Do not put a key in its path. Use `https://` for a
-server on another computer: over `http://`, others on the network can read the key and the screenshots.
+**A remote server needs `https://`.** `http://` is allowed only for a server on this computer (`localhost`,
+`127.0.0.0/8` or `::1`), so a local relay such as OmniRoute still works. Search and setup check the address, a
+saved one and one from your shell or environment alike, before a key, a picture or any task text is sent to it.
+Look-alike names (`localhost.example.com`, `127.0.0.1.example.com`, `127.1`, `2130706433`), a user name, a password,
+`?`, `#`, a bad port and a key in the address are refused; the app says which variable and what an address needs.
+A request or a WebSocket connection to that address does not follow a redirect, and a system proxy never carries
+a loopback server's traffic off the computer.
 Each model keeps its server's address, shown under its name in the list, and each address has its own saved key. **Use**
 switches to both. `OPENSKYDIVE_API_KEY` in your environment is used only for the server in `OPENSKYDIVE_API_BASE`, written
 exactly the same: `/v1` and `/v1/` count as different. For any other server, save its key in the app.
@@ -49,7 +54,7 @@ For a standalone Python bridge, set `OPENSKYDIVE_PROVIDER` and `OPENSKYDIVE_MODE
 
 To reach the chosen provider through a gateway of yours, set `OPENSKYDIVE_GATEWAY_URL` where the bridge starts. The
 provider's requests, its key included, then go to that address instead of the provider's own. It must be `https://`, or
-`http://` on this computer. End it as the provider's own address does: `/api/v1` for OpenRouter, `/v1` for OpenAI,
+`http://` on this computer (loopback only); look-alike names and credentials in the address are refused. End it as the provider's own address does: `/api/v1` for OpenRouter, `/v1` for OpenAI,
 `/v1beta/openai` for Google, and nothing after the server's name for Anthropic and DeepSeek.
 
 **The app does not look this variable up in your login shell, as it does the key.** It counts only when the app itself (or

@@ -3712,11 +3712,16 @@ data-chip: Collapse · K1
 - Enter the server's address in Settings → Models, or set E1.
 - Check your provider, model ID, server address, or API key in Settings → Models.
 - Open Models
-+ E1 must be a E1:// address, or E1:// on this computer, without a user name, a query (?) or a fragment (#). A port must be a number from 0 to 65535.
++ E1 must be a E1:// address for a remote server; E1:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, user names, keys in the address, a query (?), a fragment (#) and a port outside 0 to 65535 are refused.
+
+## failed.addressUnsure, panel
+(as before, but)
+- E1 must be a E1:// address for a remote server; E1:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, user names, keys in the address, a query (?), a fragment (#) and a port outside 0 to 65535 are refused.
++ The installed openJiuwen makes its model connection in a way openSkydive does not know, so a request could leave the server address you chose. Correct the address in Settings → Models, or run the setup again.
 
 ## failed.badKeyCharacter, panel
 (as before, but)
-- E1 must be a E1:// address, or E1:// on this computer, without a user name, a query (?) or a fragment (#). A port must be a number from 0 to 65535.
+- The installed openJiuwen makes its model connection in a way openSkydive does not know, so a request could leave the server address you chose. Correct the address in Settings → Models, or run the setup again.
 + E1 contains a character that a key cannot have.
 
 ## failed.gatewayUnsure, panel
@@ -4187,13 +4192,20 @@ data-chip: Expand · K1
 (as before, but)
 - title: Enter the server's address in Settings → Models, or set E1.
 - Enter the server's address in Settings → Models, or set E1.
-+ title: E1 must be a E1:// address, or E1:// on this computer, without a user name, a query (?) or a fragment (#). A port must be a number from 0 to 65535.
-+ E1 must be a E1:// address, or E1:// on this computer, without a user name, a query (?) or a fragment (#). A port must be a number from 0 to 65535.
++ title: E1 must be a E1:// address for a remote server; E1:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, user names, keys in the address, a query (?), a fragment (#) and a port outside 0 to 65535 are refused.
++ E1 must be a E1:// address for a remote server; E1:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, user names, keys in the address, a query (?), a fragment (#) and a port outside 0 to 65535 are refused.
+
+## failed.addressUnsure, pill
+(as before, but)
+- title: E1 must be a E1:// address for a remote server; E1:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, user names, keys in the address, a query (?), a fragment (#) and a port outside 0 to 65535 are refused.
+- E1 must be a E1:// address for a remote server; E1:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, user names, keys in the address, a query (?), a fragment (#) and a port outside 0 to 65535 are refused.
++ title: The installed openJiuwen makes its model connection in a way openSkydive does not know, so a request could leave the server address you chose. Correct the address in Settings → Models, or run the setup again.
++ The installed openJiuwen makes its model connection in a way openSkydive does not know, so a request could leave the server address you chose. Correct the address in Settings → Models, or run the setup again.
 
 ## failed.badKeyCharacter, pill
 (as before, but)
-- title: E1 must be a E1:// address, or E1:// on this computer, without a user name, a query (?) or a fragment (#). A port must be a number from 0 to 65535.
-- E1 must be a E1:// address, or E1:// on this computer, without a user name, a query (?) or a fragment (#). A port must be a number from 0 to 65535.
+- title: The installed openJiuwen makes its model connection in a way openSkydive does not know, so a request could leave the server address you chose. Correct the address in Settings → Models, or run the setup again.
+- The installed openJiuwen makes its model connection in a way openSkydive does not know, so a request could leave the server address you chose. Correct the address in Settings → Models, or run the setup again.
 + title: E1 contains a character that a key cannot have.
 + E1 contains a character that a key cannot have.
 

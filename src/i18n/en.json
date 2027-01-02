@@ -161,7 +161,7 @@
     "keyUsingEnv": "Using {variable}",
     "enterModelId": "Enter a model ID.",
     "enterServerAddress": "Enter the server address.",
-    "invalidServerAddress": "Enter an address that starts with http:// or https://, with no key in it.",
+    "invalidServerAddress": "A remote server needs an https:// address; http:// is allowed only for a server on this computer (localhost, 127.0.0.0/8 or ::1). Look-alike host names, keys in the address, queries and fragments are refused.",
     "pasteProviderKey": "Paste your {providerName} key.",
     "keySaveFailed": "Could not confirm that {variable} was saved. Check your system keychain and try again.",
     "keyCheckRetry": "Could not check the API key. Try again.",

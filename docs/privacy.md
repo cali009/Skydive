@@ -63,11 +63,19 @@ This page describes what openSkydive sends, to whom, and what it keeps on your c
 
   Where a proxy is set on the computer, HTTP or SOCKS, these requests and the model check go through it. The proxy sees the
   address, and the content only if the address starts with `http://` or the proxy is set up to open HTTPS. A model on this
-  computer, and an address that the proxy settings leave out, are reached directly.
+  computer, and an address that the proxy settings leave out, are reached directly. An address you enter for a custom
+  server, a server without a key (Ollama/LM Studio) or a gateway is checked before a key, a picture or task text is
+  sent: a remote server requires `https://` (`wss://` for a Gemini voice gateway), plain `http://` (`ws://`) only for a
+  loopback address (`localhost`, `127.0.0.0/8`, `::1`), and look-alike host names or credentials in the address are
+  refused. The model client and its setup check follow no redirect away from such an address, and a system proxy never
+  carries a loopback server's traffic off this computer.
 
   OpenRouter passes a request on to a company that runs the model you chose. For the default, `qwen/qwen4-35b-a3b`, openSkydive names
   the companies to try first (PrimeIntellect at its standard tier, Inworld, DeepInfra). `OPENSKYDIVE_HOSTS` names others, or `default` none.
-- **A custom server** receives the same model requests, and its key if you gave one, at the address you enter. A key
+- **A custom server** receives the same model requests, and its key if you gave one, at the address you enter. That
+  address needs `https://` unless it is a server on this computer, where `http://` may be used; a name that only looks
+  like this computer's is refused. The app checks it before any request, for an address saved in Settings, one from
+  your shell and one from the environment alike, and says what is wrong with a refused one. A key
   you save is kept in the keychain for that address and goes to no other. `OPENSKYDIVE_API_KEY` in your environment
   goes only to the server in `OPENSKYDIVE_API_BASE`. Each address is kept with its model in `settings.json` on your
   computer. A key saved by an earlier version stays with the server that was in use when this version first started.
@@ -177,7 +185,9 @@ This page describes what openSkydive sends, to whom, and what it keeps on your c
 - **Your keys** stay in the system keychain (or your environment) and go only to the provider they belong to, or to the
   gateway the app was started with (`OPENSKYDIVE_GATEWAY_URL`, [models](models.md)). When it was started with
   `OPENSKYDIVE_GEMINI_URL` ([live voice](live-voice.md)), the Gemini key and all that Cloud voice with Gemini, its
-  **Test connection**, a connection test in **Check setup** and Streaming send go to that address instead. A Google model picked for tasks does not use it: its
+  **Test connection**, a connection test in **Check setup** and Streaming send go to that address instead. Such an
+  address must be `wss://`, or `ws://` for a loopback relay on this computer; look-alike names, credentials, queries
+  and fragments are refused, and the WebSocket follows no redirect. A Google model picked for tasks does not use it: its
   requests go to Google, or to `OPENSKYDIVE_GATEWAY_URL`. The
   keychain is Keychain on macOS, Credential Manager on Windows and Secret Service on Linux, and the entries are
   under `dev.thinkflowlab.openskydive`. openSkydive can replace a saved key but never deletes one: remove it in the

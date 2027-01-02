@@ -25,8 +25,11 @@ def give_to(urls: ProxyChoice) -> None:
 
     def choose(address: str) -> str | None:
         proxy = proxy_url(in_environment(address)) or proxy_of(address)
-        # A client cannot be made with a SOCKS4 proxy, also where it is not to be used.
-        return TAKEN_OUT if proxy and proxy.startswith("socks4") and direct(address) else proxy
+        if direct(address):
+            # A loopback server is never given to a system proxy: no pictures, task text or key go off this computer.
+            # A client cannot be made with a SOCKS4 proxy, also where it is not to be used: take it out instead.
+            return TAKEN_OUT if proxy and proxy.startswith("socks4") else None
+        return proxy
 
     urls.get_global_proxy_url = choose
 

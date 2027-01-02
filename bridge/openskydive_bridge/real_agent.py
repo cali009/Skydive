@@ -1109,7 +1109,8 @@ class RealAgent:
             assert self._plan_access is not None, "nothing gives this agent the plan's token"
             model._client.use(self._plan_access)
         model_proxy.give_to(UrlUtils)
-        _reach(model._client, settings.api_base, settings.through_gateway)
+        unsure = Message("failed.gatewayUnsure") if settings.through_gateway else Message("failed.addressUnsure")
+        _reach(model._client, settings.api_base, settings.no_redirects, unsure)
         install_stream_retry(model)
         if not beside:
             self._screenshots.install(model)
@@ -1122,19 +1123,25 @@ def _ask_as_openai_takes(client, settings: ModelSettings) -> None:
     client._build_request_params = lambda **asked: for_provider(settings, build(**asked))
 
 
-def _reach(client, address: str, gateway: bool) -> None:
-    """How the connections openJiuwen makes for this model go: past the proxy or through it, and no further than a gateway."""
+def _reach(client, address: str, pinned: bool, unsure: Message | None = None) -> None:
+    """How the connections openJiuwen makes for this model go: past the proxy or through it, and no further than the
+    approved address. `pinned` means a redirect would leave an address the person chose (a custom server, one for a
+    provider without a key, or a gateway): its client must not follow one."""
     names = ("_build_async_anthropic_client", "_build_async_openai_client")
     name = next((name for name in names if hasattr(client, name)), None)
     if name is None:
-        if gateway:
-            raise AgentFailed(Message("failed.gatewayUnsure"))
+        # Without the hook there is no client whose redirects and proxy mounts we can set. A loopback address is
+        # never trusted to a client we cannot keep off the system proxy's path.
+        if pinned:
+            raise AgentFailed(unsure or Message("failed.gatewayUnsure"))
+        if model_proxy.on_this_computer(address):
+            raise AgentFailed(Message("failed.addressUnsure"))
         return
     build = getattr(client, name)
 
     def built(*args, **kwargs):
         made = build(*args, **kwargs)
-        if gateway:
+        if pinned:
             made._client.follow_redirects = False
         if model_proxy.direct(address):
             made._client._mounts.clear()
